@@ -12,9 +12,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@atproto/api@npm:0.32.7":
-  version: 0.32.7
-  resolution: "@atproto/api@npm:0.32.7"
+"@atproto/api@npm:0.32.9":
+  version: 0.32.9
+  resolution: "@atproto/api@npm:0.32.9"
   dependencies:
     "@atproto/common-web": "npm:^0.5.20"
     "@atproto/lexicon": "npm:^0.7.22"
@@ -24,7 +24,7 @@ __metadata:
     multiformats: "npm:^13.0.0"
     tlds: "npm:^1.234.0"
     zod: "npm:^3.23.8"
-  checksum: 10c0/bf155b94a364f78d3b902726309f5e2e3bb5ef19b34516d2b26b78f30911d76c0d5eaa9394f66ed5aa696be097c4bf9b1d4abf76191a1114c7e6d61e8b270386
+  checksum: 10c0/26c2a7952768d46a451f23722b782e55543ecdf3cb5153e79e0559dcbd8766d0c64990939b8714d625877ad495f913e4586d2a1dc0af8f78ea251369e5315023
   languageName: node
   linkType: hard
 
@@ -1268,7 +1268,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "bsky.rss@workspace:."
   dependencies:
-    "@atproto/api": "npm:0.32.7"
+    "@atproto/api": "npm:0.32.9"
     "@atproto/xrpc": "npm:0.8.21"
     "@jimp/core": "npm:1.7.0"
     "@jsquash/webp": "npm:1.5.0"
