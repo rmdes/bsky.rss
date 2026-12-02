@@ -42,8 +42,8 @@
     "deps:audit": "yarn npm audit"
   },
   "dependencies": {
-    "@atproto/api": "0.32.9",
-    "@atproto/xrpc": "0.8.21",
+    "@atproto/api": "0.32.11",
+    "@atproto/xrpc": "0.8.22",
     "@jimp/core": "1.7.0",
     "@jsquash/webp": "1.5.0",
     "axios": "1.21.1",
