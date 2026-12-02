@@ -12,31 +12,31 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@atproto/api@npm:0.32.9":
-  version: 0.32.9
-  resolution: "@atproto/api@npm:0.32.9"
+"@atproto/api@npm:0.32.11":
+  version: 0.32.11
+  resolution: "@atproto/api@npm:0.32.11"
   dependencies:
-    "@atproto/common-web": "npm:^0.5.20"
-    "@atproto/lexicon": "npm:^0.7.22"
-    "@atproto/syntax": "npm:^0.7.9"
-    "@atproto/xrpc": "npm:^0.8.21"
+    "@atproto/common-web": "npm:^0.5.21"
+    "@atproto/lexicon": "npm:^0.7.23"
+    "@atproto/syntax": "npm:^0.8.0"
+    "@atproto/xrpc": "npm:^0.8.22"
     await-lock: "npm:^3.0.0"
     multiformats: "npm:^13.0.0"
     tlds: "npm:^1.234.0"
     zod: "npm:^3.23.8"
-  checksum: 10c0/26c2a7952768d46a451f23722b782e55543ecdf3cb5153e79e0559dcbd8766d0c64990939b8714d625877ad495f913e4586d2a1dc0af8f78ea251369e5315023
+  checksum: 10c0/b84cdb0b8660d4bf7f6e774a92d75e4a3e2c4ca19898c79f59c14e5a8de7d1572f522caf4e207bc1252610c9f51552bf14a1024133000531318daaf2ad3648ce
   languageName: node
   linkType: hard
 
-"@atproto/common-web@npm:^0.5.20":
-  version: 0.5.20
-  resolution: "@atproto/common-web@npm:0.5.20"
+"@atproto/common-web@npm:^0.5.21":
+  version: 0.5.21
+  resolution: "@atproto/common-web@npm:0.5.21"
   dependencies:
     "@atproto/lex-data": "npm:^0.1.11"
     "@atproto/lex-json": "npm:^0.1.11"
-    "@atproto/syntax": "npm:^0.7.9"
+    "@atproto/syntax": "npm:^0.8.0"
     zod: "npm:^3.23.8"
-  checksum: 10c0/5d34a28fe503f3b7d144ee15392601c14c597122abaa8e85855a5848a7eaec081aedbc1b1515d599f7a019757bc0a38c0e77c0146d588fea5879995c46102cca
+  checksum: 10c0/c1fa529e6bca989f35c71727115cf5730ce7dc98f2ce2e140b3147479ebda8c9d30ddf9e2c9e3fe95fac7b6f80badd68af217dcc69aaa5d7e3d9f46be8cd0e13
   languageName: node
   linkType: hard
 
@@ -61,35 +61,35 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@atproto/lexicon@npm:^0.7.22":
-  version: 0.7.22
-  resolution: "@atproto/lexicon@npm:0.7.22"
+"@atproto/lexicon@npm:^0.7.23":
+  version: 0.7.23
+  resolution: "@atproto/lexicon@npm:0.7.23"
   dependencies:
-    "@atproto/common-web": "npm:^0.5.20"
-    "@atproto/syntax": "npm:^0.7.9"
+    "@atproto/common-web": "npm:^0.5.21"
+    "@atproto/syntax": "npm:^0.8.0"
     multiformats: "npm:^13.0.0"
     zod: "npm:^3.23.8"
-  checksum: 10c0/870cfdaf5b0d118d3a88697eb76bf0982891c136366fc15f61cc601af719c6f29c5b58e574a96bad6a3ea181912afe0d126bac354580cc651a1b753190d76ca6
+  checksum: 10c0/67555c4cd9955eb2fdec295bca2a31e67646106ec72cf6a4e7f7b4064bf6ef174d49321da1d2446e4f3e2fe75ec0c21383e12ac73dd6dc5363672a2a53b89317
   languageName: node
   linkType: hard
 
-"@atproto/syntax@npm:^0.7.9":
-  version: 0.7.9
-  resolution: "@atproto/syntax@npm:0.7.9"
+"@atproto/syntax@npm:^0.8.0":
+  version: 0.8.0
+  resolution: "@atproto/syntax@npm:0.8.0"
   dependencies:
     iso-datestring-validator: "npm:^2.2.2"
     tslib: "npm:^2.8.1"
-  checksum: 10c0/fa84069a288ace585e1532491cdeda92ba71f14c6ba63d76716b5e3bb4bfa3abb000ecf5db482a07125f180cb8e35540d8cdc18b61c3445126d381c7f2a7a245
+  checksum: 10c0/4f55626226b8449545082921a3553cd92475e7eff8ee2a85d9756bf6d5c147b1357129bc8d938e85ee2318600d10e910b44a02b3be98a0db5e23a86ea18f1b81
   languageName: node
   linkType: hard
 
-"@atproto/xrpc@npm:0.8.21, @atproto/xrpc@npm:^0.8.21":
-  version: 0.8.21
-  resolution: "@atproto/xrpc@npm:0.8.21"
+"@atproto/xrpc@npm:0.8.22, @atproto/xrpc@npm:^0.8.22":
+  version: 0.8.22
+  resolution: "@atproto/xrpc@npm:0.8.22"
   dependencies:
-    "@atproto/lexicon": "npm:^0.7.22"
+    "@atproto/lexicon": "npm:^0.7.23"
     zod: "npm:^3.23.8"
-  checksum: 10c0/86e9072e225b07158381c41b49e4ab4693a738dd9744626f9e6cd5e2951c269e8bb3f888257610f653dc1dbad83fb86f9e73522ebcb2e665b8d35dfa34466ce1
+  checksum: 10c0/749d1433376f482511042a76afef841e9216c12c9d2b8317df730be119e853d614bcf449f2b53370628d1131676fdd4ce6c3fe101c608577f0ecc5377a05666f
   languageName: node
   linkType: hard
 
@@ -1268,8 +1268,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "bsky.rss@workspace:."
   dependencies:
-    "@atproto/api": "npm:0.32.9"
-    "@atproto/xrpc": "npm:0.8.21"
+    "@atproto/api": "npm:0.32.11"
+    "@atproto/xrpc": "npm:0.8.22"
     "@jimp/core": "npm:1.7.0"
     "@jsquash/webp": "npm:1.5.0"
     "@types/node": "npm:26.6.11"
