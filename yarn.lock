@@ -1281,7 +1281,7 @@ __metadata:
     gts: "npm:7.0.0"
     html-entities: "npm:2.6.0"
     jimp: "npm:1.7.0"
-    open-graph-scraper: "npm:6.14.0"
+    open-graph-scraper: "npm:6.14.1"
     tsx: "npm:4.23.16"
     typescript: "npm:6.0.3"
   languageName: unknown
@@ -3192,15 +3192,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"open-graph-scraper@npm:6.14.0":
-  version: 6.14.0
-  resolution: "open-graph-scraper@npm:6.14.0"
+"open-graph-scraper@npm:6.14.1":
+  version: 6.14.1
+  resolution: "open-graph-scraper@npm:6.14.1"
   dependencies:
     chardet: "npm:^2.2.0"
     cheerio: "npm:^1.2.0"
     iconv-lite: "npm:^0.7.3"
     undici: "npm:^8.14.1"
-  checksum: 10c0/6d5a1c9f10fd3a16a10c5fd43d991b41049cbd58a3e4615a59fa89db24a09d9917a229226f0773164cc5e440c6e5fe45859a5982b3ad923e55e84243aaa191ee
+  checksum: 10c0/a19d37bed7e66a202b032b616a11e53f2de334c10a1ac34454b45794f43b0db36d00e78238d79971dfcc38dfbae51555de7ceea6181c725931b06ba84da4107f
   languageName: node
   linkType: hard
 
