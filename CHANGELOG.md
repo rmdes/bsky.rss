@@ -11,6 +11,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.19.1] - 2026-12-19
+
+### Security
+- **fast-xml-parser 5.12.1** (via feedsmith 3.1.0), which every feed parse goes through: clears
+  GHSA-7cfw-w2rf-f3jc and GHSA-474x-hrwr-fgx4.
+- tar 8 (resolution) and semver within its ranges: clears the open tar and semver alerts. Neither
+  is in the production image (tar only came via fsevents → node-gyp).
+
+### Changed
+- **jimp 2.3.1** (with `@jimp/core`) for card-image resizing. Same output dimensions; JPEGs come
+  out 16–36% smaller at the same quality, with no visible difference on real JPEG/PNG/WebP/GIF images.
+- feedsmith 3.1.0 also parses more namespaces (PRISM, FeedBurner, arXiv…); no change to which
+  items are posted.
+- Dependency updates since 2.19.0: @atproto/api 0.34.1, open-graph-scraper 6.14.1, axios 1.22.0,
+  cross-spawn 8, Yarn 4.19.0, tsx, @types/node, and CI actions.
+
+---
+
 ## [2.19.0] - 2026-11-14
 
 ### Added
