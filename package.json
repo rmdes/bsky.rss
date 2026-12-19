@@ -44,13 +44,13 @@
   "dependencies": {
     "@atproto/api": "0.34.2",
     "@atproto/xrpc": "0.9.1",
-    "@jimp/core": "1.7.0",
+    "@jimp/core": "2.3.1",
     "@jsquash/webp": "1.5.0",
     "axios": "1.22.0",
     "dotenv": "^18.0.0",
     "feedsmith": "^3.1.0",
     "html-entities": "2.6.0",
-    "jimp": "1.7.0",
+    "jimp": "2.3.1",
     "open-graph-scraper": "6.14.1",
     "tsx": "4.23.16"
   },
