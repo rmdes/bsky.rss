@@ -1356,7 +1356,7 @@ __metadata:
     gts: "npm:7.0.0"
     html-entities: "npm:2.6.1"
     jimp: "npm:2.3.1"
-    open-graph-scraper: "npm:6.14.1"
+    open-graph-scraper: "npm:6.14.2"
     tsx: "npm:4.23.16"
     typescript: "npm:6.0.3"
   languageName: unknown
@@ -1435,10 +1435,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"chardet@npm:^2.2.0":
-  version: 2.2.0
-  resolution: "chardet@npm:2.2.0"
-  checksum: 10c0/8d43a1dd3ce535aa070d04139fae62f879b4388394eb1d857364ce416675a1f0f63974fba8208e9cd11b49e1a6da3e65ea6393d0fc654a8c4217c0d74c16b1b4
+"chardet@npm:^2.2.1":
+  version: 2.2.1
+  resolution: "chardet@npm:2.2.1"
+  checksum: 10c0/a359abc7289dc21b9a22746da976ce571046f619c75afcefdff5f70511d9febb26dea02d6787f59232333300ff431da58e3be5dd4154d197aa022628d55a8cfb
   languageName: node
   linkType: hard
 
@@ -3218,15 +3218,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"open-graph-scraper@npm:6.14.1":
-  version: 6.14.1
-  resolution: "open-graph-scraper@npm:6.14.1"
+"open-graph-scraper@npm:6.14.2":
+  version: 6.14.2
+  resolution: "open-graph-scraper@npm:6.14.2"
   dependencies:
-    chardet: "npm:^2.2.0"
+    chardet: "npm:^2.2.1"
     cheerio: "npm:^1.2.0"
     iconv-lite: "npm:^0.7.3"
     undici: "npm:^8.14.1"
-  checksum: 10c0/a19d37bed7e66a202b032b616a11e53f2de334c10a1ac34454b45794f43b0db36d00e78238d79971dfcc38dfbae51555de7ceea6181c725931b06ba84da4107f
+  checksum: 10c0/044e694de282697d327b8fa59b3224bd747ee443db81f22ba7d99556c94171064c2070a837280426a8438daed5a915ebced4a79d74b2d3f4276a64a2a787e71a
   languageName: node
   linkType: hard
 
