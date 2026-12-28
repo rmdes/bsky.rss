@@ -11,6 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.19.2] - 2026-12-28
+
+### Security
+- **Link-card pages are capped at 10 MiB** (open-graph-scraper 6.14.2): an oversized page is refused before
+  it is parsed, and the post falls back to the card service or no card, as for any failed fetch.
+
+### Changed
+- Dependency updates since 2.19.1: jimp and @jimp/core 2.4.0, open-graph-scraper 6.14.2, axios 1.23.0,
+  @atproto/api 0.34.3, html-entities 2.6.2, and CI actions (setup-node pin, Renovate action 48.0.4).
+
+### Known issues
+- domutils and parse5 advisories (denial of service on hostile HTML) remain open: the fixed majors are not
+  compatible with cheerio 1.2.0 / cheerio-select 2.1.0 (every selection throws). Deeply nested pages can still
+  make link-card parsing slow; isolating it in a worker with a hard timeout is planned.
+
+---
+
 ## [2.19.1] - 2026-12-19
 
 ### Security
