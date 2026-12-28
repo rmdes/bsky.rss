@@ -161,8 +161,8 @@ resort, a bot then asks Bluesky's card service (`cardyb.bsky.app`, what the Blue
 when a link is pasted): when the page fetch fails it takes the service's title, description and
 image; when the page loads but no image was found (feed image, page tags, YouTube thumbnail) it
 takes only the image; and at post time it retries with the service's image if the stored image
-won't download. It is also asked once when the feed's own image is under 600 px wide or has
-no declared width: its image then joins the page's `og:image` as a sharper alternative tried at
+won't download. When it is asked anyway and the feed's own image is under 600 px wide or has
+no declared width, its image joins the page's `og:image` as a sharper alternative tried at
 post time. The card always links to the feed's own link. The service is only asked in
 those cases, shares the Open Graph concurrency limit, and any failure leaves the card as it
 would have been. Set `false` to turn it off fleet-wide (needs a fleet restart).

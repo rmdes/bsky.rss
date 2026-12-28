@@ -579,20 +579,22 @@ export class FeedReader {
 
       // Last resort: Bluesky's card service, which some publishers serve while refusing the bot.
       // A refused page also gets the service's title and description instead of the feed's.
-      // A small or unknown-width feed image may have a sharper twin: one lookup is acceptable.
-      if (embed && (!openGraphFetch.ok || !embed.imageUrl || feedImageMaybeSmall)) {
-        const card = await this.serviceCard(url);
+      let card: ServiceCard | undefined;
+      if (embed && (!openGraphFetch.ok || !embed.imageUrl)) {
+        card = await this.serviceCard(url);
         if (card && !openGraphFetch.ok) {
           embed.title = card.title ?? embed.title;
           embed.description = card.description ?? embed.description;
         }
         if (card?.image && !embed.imageUrl) embed.imageUrl = card.image;
-        if (feedImageMaybeSmall) {
-          const alternatives = [...new Set([ogImageUrl, card?.image])].filter(
-            (alt): alt is string => alt !== undefined && alt !== embed?.imageUrl,
-          );
-          if (alternatives.length > 0) embed.altImageUrls = alternatives;
-        }
+      }
+      // A small or unknown-width feed image may have a sharper twin: the og:image is free, and the
+      // card service's image only joins when it was asked anyway (no extra lookups for this).
+      if (embed && feedImageMaybeSmall) {
+        const alternatives = [...new Set([ogImageUrl, card?.image])].filter(
+          (alt): alt is string => alt !== undefined && alt !== embed?.imageUrl,
+        );
+        if (alternatives.length > 0) embed.altImageUrls = alternatives;
       }
     }
 
@@ -631,7 +633,11 @@ export class FeedReader {
    */
   async resolveCardImage(embed: ParsedEmbed): Promise<Buffer | undefined> {
     const image = embed.imageUrl ? await this.resolveEmbedImage(embed.imageUrl) : undefined;
-    if (image) return (await this.sharperAlternative(image, embed.altImageUrls ?? [])).data;
+    // Stored JSON is untrusted: keep only non-empty strings, at most 2.
+    const alternatives = Array.isArray(embed.altImageUrls)
+      ? embed.altImageUrls.filter(u => typeof u === 'string' && u !== '').slice(0, 2)
+      : [];
+    if (image) return (await this.sharperAlternative(image, alternatives)).data;
     if (isYouTubeUrl(embed.uri)) {
       const thumbnail = await this.youtubeThumbnailUrl(embed.uri);
       // Already tried: the parse-time fallback may have put this very thumbnail in imageUrl.

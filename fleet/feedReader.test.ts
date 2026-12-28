@@ -1411,7 +1411,7 @@ test('a small feed image keeps first place and records the og:image as an altern
   assert.deepEqual(embed?.altImageUrls, [ogImage]);
 });
 
-test('a feed image with no declared width also records alternatives, og:image before the card service', async t => {
+test('a feed image with no declared width records the og:image and never asks the card service', async t => {
   const {calls, fetchCardService} = cardServiceStub({error: '', image: cardImage});
   const embed = await queuedSmallImageEmbed(t, {
     fetchOpenGraph: async () => ({ogTitle: 'T', ogImage: [{url: ogImage}]}),
@@ -1419,8 +1419,20 @@ test('a feed image with no declared width also records alternatives, og:image be
   });
 
   assert.equal(embed?.imageUrl, feedImage);
-  assert.deepEqual(embed?.altImageUrls, [ogImage, cardImage]);
-  assert.equal(calls.length, 1);
+  assert.deepEqual(embed?.altImageUrls, [ogImage]);
+  assert.equal(calls.length, 0);
+});
+
+test('a declared-small feed image with Open Graph ok makes no card-service call', async t => {
+  const {calls, fetchCardService} = cardServiceStub({error: '', image: cardImage});
+  const embed = await queuedSmallImageEmbed(t, {
+    imageWidth: 140,
+    fetchOpenGraph: async () => ({ogTitle: 'T', ogImage: [{url: ogImage}]}),
+    fetchCardService,
+  });
+
+  assert.deepEqual(embed?.altImageUrls, [ogImage]);
+  assert.equal(calls.length, 0);
 });
 
 test('a large declared feed image records no alternatives and never asks the card service', async t => {
@@ -1557,6 +1569,45 @@ test('resolveCardImage downloads at most two alternatives', async t => {
   });
 
   assert.deepEqual(requests, ['/140.jpg', '/200.jpg', '/300.jpg']);
+});
+
+test('resolveCardImage ignores a malformed stored altImageUrls and filters non-strings', async t => {
+  const {base, requests} = await startSizedImageServer(t);
+  const {reader} = createInstrumentedReader(t);
+  const embed = (altImageUrls: unknown) => ({
+    uri: 'https://www.example.test/a',
+    title: 'T',
+    imageUrl: `${base}/140.jpg`,
+    altImageUrls: altImageUrls as string[],
+  });
+
+  assert.equal(await jpegWidth(await reader.resolveCardImage(embed(42))), 140);
+  assert.equal(await jpegWidth(await reader.resolveCardImage(embed({length: 3}))), 140);
+  assert.deepEqual(requests, ['/140.jpg', '/140.jpg']);
+
+  requests.length = 0;
+  const mixed = await reader.resolveCardImage(embed([null, 7, '', `${base}/1100.jpg`]));
+  assert.equal(await jpegWidth(mixed), 800);
+  assert.deepEqual(requests, ['/140.jpg', '/1100.jpg']);
+});
+
+test('resolveCardImage with a failing primary ignores altImageUrls and asks the card service', async t => {
+  const {base, requests} = await startSizedImageServer(t);
+  const {calls, fetchCardService} = cardServiceStub({error: '', image: cardImage});
+  const {reader} = createInstrumentedReader(t, {fetchCardService});
+
+  const image = await reader.resolveCardImage({
+    uri: 'https://www.example.test/a',
+    title: 'T',
+    imageUrl: `${base}/missing.jpg`,
+    altImageUrls: [`${base}/1100.jpg`],
+  });
+
+  // Frozen fallback path: the stored alternative is never tried; a fresh card lookup is made
+  // (its https image is not downloadable offline here, so the result is undefined).
+  assert.equal(image, undefined);
+  assert.equal(calls.length, 1);
+  assert.ok(!requests.includes('/1100.jpg'));
 });
 
 test('a javascript: og:image is dropped, not queued', async t => {
