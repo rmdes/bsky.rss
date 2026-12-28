@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.19.3] - 2026-12-29
+
+### Fixed
+- **Sharper link-card images.** Cards were blurry when a feed listed a small thumbnail first (e.g. the Guardian's
+  140 px `media:content`), which was stretched to 800 px.
+  - `imageField: "media:content"` now picks the widest declared image.
+  - Images are never upscaled: they are resized to 800 px only when wider, and smaller ones keep their size.
+  - When the feed's image is under 600 px (or has no declared width), the page's og:image is kept as a sharper
+    alternative and used at post time if it is wider. This costs no extra card-service lookups.
+  - Items already queued before the upgrade get the no-upscaling rule only.
+
+### Changed
+- html-entities 2.6.3.
+
+---
+
 ## [2.19.2] - 2026-12-28
 
 ### Security
