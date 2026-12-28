@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {resolveImageUrl} from './imageResolver.ts';
+import {resolveImage, resolveImageUrl} from './imageResolver.ts';
 
 test('resolveImageUrl returns the enclosure URL when imageField is "enclosure"', () => {
   const item = {enclosures: [{url: 'https://example.com/a.jpg', length: 100, type: 'image/jpeg'}]};
@@ -77,4 +77,95 @@ test('resolveImageUrl accepts an entry with no type at all', () => {
     resolveImageUrl({media: {contents: [{url: 'https://example.com/b.jpg'}]}}, 'media:content'),
     'https://example.com/b.jpg',
   );
+});
+
+// Guardian items list a 140-px media:content first and a 460-px one second; taking the first
+// stretched a 140-px thumbnail to an 800-px card.
+test('resolveImageUrl takes the widest declared media:content, not the first', () => {
+  const item = {
+    media: {
+      contents: [
+        {url: 'https://example.com/140.jpg', width: 140},
+        {url: 'https://example.com/460.jpg', width: 460},
+      ],
+    },
+  };
+  assert.equal(resolveImageUrl(item, 'media:content'), 'https://example.com/460.jpg');
+});
+
+test('resolveImageUrl ranks a media:content without a width after one with a width', () => {
+  const item = {
+    media: {
+      contents: [
+        {url: 'https://example.com/none.jpg'},
+        {url: 'https://example.com/300.jpg', width: 300},
+      ],
+    },
+  };
+  assert.equal(resolveImageUrl(item, 'media:content'), 'https://example.com/300.jpg');
+});
+
+test('resolveImageUrl keeps the first media:content when none declares a width', () => {
+  const item = {
+    media: {contents: [{url: 'https://example.com/a.jpg'}, {url: 'https://example.com/b.jpg'}]},
+  };
+  assert.equal(resolveImageUrl(item, 'media:content'), 'https://example.com/a.jpg');
+});
+
+test('resolveImageUrl keeps the first of two equally wide media:content images', () => {
+  const item = {
+    media: {
+      contents: [
+        {url: 'https://example.com/a.jpg', width: 460},
+        {url: 'https://example.com/b.jpg', width: 460},
+      ],
+    },
+  };
+  assert.equal(resolveImageUrl(item, 'media:content'), 'https://example.com/a.jpg');
+});
+
+test('resolveImageUrl reads a string width and ignores a non-numeric one', () => {
+  const item = {
+    media: {
+      contents: [
+        {url: 'https://example.com/junk.jpg', width: 'wide'},
+        {url: 'https://example.com/460.jpg', width: 460},
+        {url: 'https://example.com/1200.jpg', width: '1200'},
+      ],
+    },
+  };
+  assert.equal(resolveImageUrl(item, 'media:content'), 'https://example.com/1200.jpg');
+  assert.deepEqual(resolveImage(item, 'media:content'), {
+    imageUrl: 'https://example.com/1200.jpg',
+    imageWidth: 1200,
+  });
+});
+
+test('resolveImageUrl skips a wider non-image media:content', () => {
+  const item = {
+    media: {
+      contents: [
+        {url: 'https://example.com/clip.mp4', type: 'video/mp4', width: 1920},
+        {url: 'https://example.com/460.jpg', width: 460},
+      ],
+    },
+  };
+  assert.equal(resolveImageUrl(item, 'media:content'), 'https://example.com/460.jpg');
+});
+
+test('resolveImageUrl takes the widest media:content inside media:group when there is no top-level one', () => {
+  const item = {
+    media: {
+      groups: [
+        {contents: [{url: 'https://example.com/140.jpg', width: 140}]},
+        {contents: [{url: 'https://example.com/460.jpg', width: 460}]},
+      ],
+    },
+  };
+  assert.equal(resolveImageUrl(item, 'media:content'), 'https://example.com/460.jpg');
+});
+
+test('resolveImage gives no width for an enclosure', () => {
+  const item = {enclosures: [{url: 'https://example.com/a.jpg', type: 'image/jpeg'}]};
+  assert.deepEqual(resolveImage(item, 'enclosure'), {imageUrl: 'https://example.com/a.jpg'});
 });

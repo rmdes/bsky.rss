@@ -16,6 +16,8 @@ export interface NormalizedItem {
   description: string | undefined;
   content: string | undefined;
   imageUrl: string | undefined;
+  // The declared width of imageUrl (media:content width="..."), when the feed gives one.
+  imageWidth?: number;
   geo: {lat: number; lng: number} | undefined;
   mappedValues: Record<string, string>;
 }

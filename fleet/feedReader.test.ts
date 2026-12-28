@@ -1311,7 +1311,7 @@ test('resolveCardImage tries the card service image when the stored image fails 
   const downloads: string[] = [];
   reader.resolveEmbedImage = async url => {
     downloads.push(url);
-    return url === cardImage ? Buffer.from('card') : undefined;
+    return url === cardImage ? {data: Buffer.from('card'), width: 800} : undefined;
   };
 
   const image = await reader.resolveCardImage({
@@ -1331,7 +1331,7 @@ test('resolveCardImage falls back to the YouTube thumbnail when the stored image
   const downloads: string[] = [];
   reader.resolveEmbedImage = async url => {
     downloads.push(url);
-    return url === youtubeThumb ? Buffer.from('thumb') : undefined;
+    return url === youtubeThumb ? {data: Buffer.from('thumb'), width: 800} : undefined;
   };
 
   const image = await reader.resolveCardImage({
@@ -1369,6 +1369,245 @@ test('resolveCardImage does not retry a failed thumbnail or look up non-YouTube 
   assert.equal(other, undefined);
   assert.deepEqual(downloads, [youtubeThumb, 'https://example.test/x.jpg']);
   assert.equal(calls.length, 1); // only the YouTube card asked oEmbed
+});
+
+const feedImage = 'https://media.example.test/140.jpg';
+const ogImage = 'https://www.example.test/og.jpg';
+
+async function queuedSmallImageEmbed(
+  t: {after(callback: () => void): void},
+  options: {
+    imageWidth?: number;
+    fetchOpenGraph: () => Promise<unknown>;
+    fetchCardService?: typeof fetch;
+  },
+) {
+  const {reader} = createInstrumentedReader(t, {
+    config: {publishEmbed: true, embedType: 'card'},
+    fetchOpenGraph: options.fetchOpenGraph,
+    fetchCardService: options.fetchCardService,
+  });
+  const emitted: ParsedItem[] = [];
+  reader.onItem(item => emitted.push(item));
+  await handleItem(
+    reader,
+    normalizedItem({
+      link: 'https://www.example.test/a',
+      date: '2026-08-03T12:01:00.000Z',
+      imageUrl: feedImage,
+      ...(options.imageWidth === undefined ? {} : {imageWidth: options.imageWidth}),
+    }),
+  );
+  return emitted[0]?.embed;
+}
+
+test('a small feed image keeps first place and records the og:image as an alternative', async t => {
+  const embed = await queuedSmallImageEmbed(t, {
+    imageWidth: 140,
+    fetchOpenGraph: async () => ({ogTitle: 'T', ogImage: [{url: ogImage}]}),
+  });
+
+  assert.equal(embed?.imageUrl, feedImage);
+  assert.deepEqual(embed?.altImageUrls, [ogImage]);
+});
+
+test('a feed image with no declared width records the og:image and never asks the card service', async t => {
+  const {calls, fetchCardService} = cardServiceStub({error: '', image: cardImage});
+  const embed = await queuedSmallImageEmbed(t, {
+    fetchOpenGraph: async () => ({ogTitle: 'T', ogImage: [{url: ogImage}]}),
+    fetchCardService,
+  });
+
+  assert.equal(embed?.imageUrl, feedImage);
+  assert.deepEqual(embed?.altImageUrls, [ogImage]);
+  assert.equal(calls.length, 0);
+});
+
+test('a declared-small feed image with Open Graph ok makes no card-service call', async t => {
+  const {calls, fetchCardService} = cardServiceStub({error: '', image: cardImage});
+  const embed = await queuedSmallImageEmbed(t, {
+    imageWidth: 140,
+    fetchOpenGraph: async () => ({ogTitle: 'T', ogImage: [{url: ogImage}]}),
+    fetchCardService,
+  });
+
+  assert.deepEqual(embed?.altImageUrls, [ogImage]);
+  assert.equal(calls.length, 0);
+});
+
+test('a large declared feed image records no alternatives and never asks the card service', async t => {
+  const {calls, fetchCardService} = cardServiceStub({error: '', image: cardImage});
+  const embed = await queuedSmallImageEmbed(t, {
+    imageWidth: 1200,
+    fetchOpenGraph: async () => ({ogTitle: 'T', ogImage: [{url: ogImage}]}),
+    fetchCardService,
+  });
+
+  assert.equal(embed?.imageUrl, feedImage);
+  assert.equal(embed?.altImageUrls, undefined);
+  assert.equal(calls.length, 0);
+});
+
+test('a small feed image on a page that refuses the bot gets the card service image as alternative', async t => {
+  const {calls, fetchCardService} = cardServiceStub({error: '', image: cardImage});
+  const embed = await queuedSmallImageEmbed(t, {
+    imageWidth: 140,
+    fetchOpenGraph: async () => {
+      throw new Error('403 Forbidden');
+    },
+    fetchCardService,
+  });
+
+  assert.equal(embed?.imageUrl, feedImage);
+  assert.deepEqual(embed?.altImageUrls, [cardImage]);
+  assert.equal(calls.length, 1);
+});
+
+test('alternatives are de-duplicated against the feed image and each other', async t => {
+  const sameAsOg = cardServiceStub({error: '', image: ogImage});
+  const embed = await queuedSmallImageEmbed(t, {
+    imageWidth: 140,
+    fetchOpenGraph: async () => ({ogTitle: 'T', ogImage: [{url: ogImage}]}),
+    fetchCardService: sameAsOg.fetchCardService,
+  });
+  assert.deepEqual(embed?.altImageUrls, [ogImage]);
+
+  const sameAsFeed = cardServiceStub({error: '', image: feedImage});
+  const none = await queuedSmallImageEmbed(t, {
+    imageWidth: 140,
+    fetchOpenGraph: async () => ({ogTitle: 'T', ogImage: [{url: feedImage}]}),
+    fetchCardService: sameAsFeed.fetchCardService,
+  });
+  assert.equal(none?.altImageUrls, undefined);
+});
+
+// Serves solid JPEGs whose width is the request path: /140.jpg is 140 px wide.
+async function startSizedImageServer(t: {after(callback: () => void): void}) {
+  const requests: string[] = [];
+  const server = createServer(async (req, res) => {
+    requests.push(req.url ?? '');
+    const width = Number(/^\/(\d+)\.jpg$/.exec(req.url ?? '')?.[1]);
+    if (!width) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    const body = await new Jimp({width, height: 50, color: 0x336699ff}).getBuffer(JimpMime.jpeg);
+    res.writeHead(200, {'Content-Type': 'image/jpeg'});
+    res.end(body);
+  });
+  await new Promise<void>(resolve => server.listen(0, resolve));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${(server.address() as {port: number}).port}`;
+  return {base, requests};
+}
+
+async function jpegWidth(image: Buffer | undefined): Promise<number | undefined> {
+  return image ? (await Jimp.read(image)).bitmap.width : undefined;
+}
+
+test('resolveCardImage replaces a 140-px feed image with a wide alternative, shrunk to 800 px', async t => {
+  const {base, requests} = await startSizedImageServer(t);
+  const {reader, runtime} = createInstrumentedReader(t);
+
+  const image = await reader.resolveCardImage({
+    uri: 'https://www.example.test/a',
+    title: 'T',
+    imageUrl: `${base}/140.jpg`,
+    altImageUrls: [`${base}/1100.jpg`, `${base}/2000.jpg`],
+  });
+
+  assert.equal(await jpegWidth(image), 800);
+  assert.deepEqual(requests, ['/140.jpg', '/1100.jpg']); // stops at the first sharp one
+  const log = runtime.records.find(record => /^Card image/.test(record.message));
+  assert.equal(log?.level, 'verbose');
+  assert.equal(
+    log?.message,
+    'Card image 1100px from og:image (127.0.0.1) instead of 140px feed image',
+  );
+});
+
+test('resolveCardImage keeps the widest image when no alternative is sharp, at its native size', async t => {
+  const {base, requests} = await startSizedImageServer(t);
+  const {reader} = createInstrumentedReader(t);
+
+  const image = await reader.resolveCardImage({
+    uri: 'https://www.example.test/a',
+    title: 'T',
+    imageUrl: `${base}/140.jpg`,
+    altImageUrls: [`${base}/300.jpg`, `${base}/200.jpg`],
+  });
+
+  assert.equal(await jpegWidth(image), 300);
+  assert.deepEqual(requests, ['/140.jpg', '/300.jpg', '/200.jpg']);
+});
+
+test('resolveCardImage downloads no alternative when the feed image is already sharp', async t => {
+  const {base, requests} = await startSizedImageServer(t);
+  const {reader} = createInstrumentedReader(t);
+
+  const image = await reader.resolveCardImage({
+    uri: 'https://www.example.test/a',
+    title: 'T',
+    imageUrl: `${base}/700.jpg`,
+    altImageUrls: [`${base}/1100.jpg`],
+  });
+
+  assert.equal(await jpegWidth(image), 700);
+  assert.deepEqual(requests, ['/700.jpg']);
+});
+
+test('resolveCardImage downloads at most two alternatives', async t => {
+  const {base, requests} = await startSizedImageServer(t);
+  const {reader} = createInstrumentedReader(t);
+
+  await reader.resolveCardImage({
+    uri: 'https://www.example.test/a',
+    title: 'T',
+    imageUrl: `${base}/140.jpg`,
+    altImageUrls: [`${base}/200.jpg`, `${base}/300.jpg`, `${base}/1100.jpg`],
+  });
+
+  assert.deepEqual(requests, ['/140.jpg', '/200.jpg', '/300.jpg']);
+});
+
+test('resolveCardImage ignores a malformed stored altImageUrls and filters non-strings', async t => {
+  const {base, requests} = await startSizedImageServer(t);
+  const {reader} = createInstrumentedReader(t);
+  const embed = (altImageUrls: unknown) => ({
+    uri: 'https://www.example.test/a',
+    title: 'T',
+    imageUrl: `${base}/140.jpg`,
+    altImageUrls: altImageUrls as string[],
+  });
+
+  assert.equal(await jpegWidth(await reader.resolveCardImage(embed(42))), 140);
+  assert.equal(await jpegWidth(await reader.resolveCardImage(embed({length: 3}))), 140);
+  assert.deepEqual(requests, ['/140.jpg', '/140.jpg']);
+
+  requests.length = 0;
+  const mixed = await reader.resolveCardImage(embed([null, 7, '', `${base}/1100.jpg`]));
+  assert.equal(await jpegWidth(mixed), 800);
+  assert.deepEqual(requests, ['/140.jpg', '/1100.jpg']);
+});
+
+test('resolveCardImage with a failing primary ignores altImageUrls and asks the card service', async t => {
+  const {base, requests} = await startSizedImageServer(t);
+  const {calls, fetchCardService} = cardServiceStub({error: '', image: cardImage});
+  const {reader} = createInstrumentedReader(t, {fetchCardService});
+
+  const image = await reader.resolveCardImage({
+    uri: 'https://www.example.test/a',
+    title: 'T',
+    imageUrl: `${base}/missing.jpg`,
+    altImageUrls: [`${base}/1100.jpg`],
+  });
+
+  // Frozen fallback path: the stored alternative is never tried; a fresh card lookup is made
+  // (its https image is not downloadable offline here, so the result is undefined).
+  assert.equal(image, undefined);
+  assert.equal(calls.length, 1);
+  assert.ok(!requests.includes('/1100.jpg'));
 });
 
 test('a javascript: og:image is dropped, not queued', async t => {
@@ -1664,6 +1903,6 @@ test('resolveEmbedImage decodes a WebP image and returns a JPEG buffer', async t
 
   const result = await reader.resolveEmbedImage(`http://127.0.0.1:${port}/image.webp`);
   assert.ok(result, 'a WebP image should resolve to a Buffer, not undefined');
-  assert.equal(result[0], 0xff); // re-encoded as JPEG
-  assert.equal(result[1], 0xd8);
+  assert.equal(result.data[0], 0xff); // re-encoded as JPEG
+  assert.equal(result.data[1], 0xd8);
 });

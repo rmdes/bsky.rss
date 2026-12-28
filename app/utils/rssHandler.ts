@@ -1,5 +1,5 @@
-import {JimpMime} from 'jimp';
 import {Jimp} from '../../shared/feedSource/jimp.ts';
+import {MIN_SHARP_WIDTH, toCardJpeg} from '../../shared/feedSource/cardImage.ts';
 import axios from 'axios';
 import type {QueueHandler} from './queueHandler.ts';
 import type {DbHandler} from './dbHandler.ts';
@@ -109,7 +109,8 @@ export function createRssHandler(
         else await db.writeValue(url);
       }
 
-      let image: Buffer | undefined = item.imageUrl ? await fetchImage(item.imageUrl) : undefined;
+      const feedImage = item.imageUrl ? await downloadImage(item.imageUrl) : undefined;
+      let image: Buffer | undefined = feedImage?.data;
       let description: string | undefined = undefined;
       let imageAlt: string | undefined = undefined;
 
@@ -179,6 +180,23 @@ export function createRssHandler(
                 : item.content
                   ? item.content
                   : undefined;
+          }
+        } else if (feedImage && feedImage.width < MIN_SHARP_WIDTH && openGraphData.ogImage) {
+          // A small feed image: the page's og:image may be a sharper version of it.
+          const ogImageUrl = absolutizeImageUrl(
+            openGraphData.ogImage[0]?.url,
+            openGraphData.pageUrl || url,
+          );
+          const ogImage =
+            ogImageUrl && ogImageUrl !== item.imageUrl
+              ? await downloadImage(ogImageUrl)
+              : undefined;
+          if (ogImage && ogImage.width > feedImage.width) {
+            image = ogImage.data;
+            logger.verbose(
+              'FETCH',
+              `Card image ${ogImage.width}px from og:image (${new URL(ogImageUrl!).hostname}) instead of ${feedImage.width}px feed image`,
+            );
           }
         }
 
@@ -386,8 +404,15 @@ export function createRssHandler(
     return result;
   }
 
-  async function fetchImage(imageUrl: string) {
-    let image: Buffer | undefined = undefined;
+  async function fetchImage(imageUrl: string): Promise<Buffer | undefined> {
+    return (await downloadImage(imageUrl))?.data;
+  }
+
+  // The card JPEG and the width the image decoded at, before any resize.
+  async function downloadImage(
+    imageUrl: string,
+  ): Promise<{data: Buffer; width: number} | undefined> {
+    let image: {data: Buffer; width: number} | undefined = undefined;
 
     try {
       // Only the download is retried: a decode failure would fail the same way twice.
@@ -444,7 +469,6 @@ function fixMalformedUrl(urlString: string): string {
 
 async function resizeImageToBuffer(bufferData: Buffer) {
   const image = await Jimp.read(bufferData);
-  return image
-    .resize({w: 800}) // omitting h maintains aspect ratio (jimp v1 dropped the AUTO sentinel)
-    .getBuffer(JimpMime.jpeg, {quality: 80}); // Getting the buffer as JPEG
+  const width = image.bitmap.width;
+  return {data: await toCardJpeg(image), width};
 }

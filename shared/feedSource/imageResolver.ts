@@ -1,6 +1,7 @@
 interface ImageCandidate {
   url?: string;
   type?: string;
+  width?: number | string;
 }
 
 export interface ImageResolvableItem {
@@ -27,17 +28,37 @@ function isImage(candidate: ImageCandidate): boolean {
 // back to undefined (caller falls back to Open Graph) rather than erroring, so a bot
 // with a not-yet-mapped value degrades gracefully instead of breaking. Adding a new
 // recognized value is a new `if` branch here, isolated from every other value.
+//
+// For media:content, the widest declared image wins: Guardian items list a 140-px media:content
+// before a 460-px one, and the first one, stretched to a card, came out blurry. Images without a
+// width rank after those with one; ties and the all-undefined case keep feed order.
+export function resolveImage(
+  item: ImageResolvableItem,
+  imageField: string | undefined,
+): {imageUrl: string | undefined; imageWidth?: number} {
+  if (imageField === 'enclosure') return {imageUrl: item.enclosures?.find(isImage)?.url};
+  if (imageField !== 'media:content') return {imageUrl: undefined};
+  const top = item.media?.contents?.filter(isImage) ?? [];
+  const candidates = top.length
+    ? top
+    : (item.media?.groups?.flatMap(group => group.contents ?? []).filter(isImage) ?? []);
+  let best: {url?: string; width?: number} | undefined;
+  for (const candidate of candidates) {
+    const width = Number(candidate.width ?? NaN);
+    const known = Number.isFinite(width) ? width : undefined;
+    if (!best || (known !== undefined && (best.width === undefined || known > best.width))) {
+      best = {url: candidate.url, width: known};
+    }
+  }
+  if (!best) return {imageUrl: undefined};
+  return best.width === undefined
+    ? {imageUrl: best.url}
+    : {imageUrl: best.url, imageWidth: best.width};
+}
+
 export function resolveImageUrl(
   item: ImageResolvableItem,
   imageField: string | undefined,
 ): string | undefined {
-  if (!imageField) return undefined;
-  if (imageField === 'enclosure') return item.enclosures?.find(isImage)?.url;
-  if (imageField === 'media:content') {
-    return (
-      item.media?.contents?.find(isImage)?.url ??
-      item.media?.groups?.flatMap(group => group.contents ?? []).find(isImage)?.url
-    );
-  }
-  return undefined;
+  return resolveImage(item, imageField).imageUrl;
 }
