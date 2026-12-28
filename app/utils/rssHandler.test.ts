@@ -937,6 +937,96 @@ describe('rssHandler', () => {
       return {oembedCalls, openGraphCalls, embed: queued[0]?.embed};
     }
 
+    // A feed whose media:content image is <feedWidth> px and a page whose og:image is <ogWidth>
+    // px, both served as solid JPEGs whose width is the request path (/140.jpg is 140 px wide).
+    async function runSmallImageCase(feedWidth: number, ogWidth: number | undefined) {
+      const requests: string[] = [];
+      const imgServer = createServer(async (req, res) => {
+        requests.push(req.url ?? '');
+        const width = Number(/^\/(\d+)\.jpg$/.exec(req.url ?? '')?.[1]);
+        const body = await new Jimp({width, height: 50, color: 0x336699ff}).getBuffer(
+          JimpMime.jpeg,
+        );
+        res.writeHead(200, {'Content-Type': 'image/jpeg'});
+        res.end(body);
+      });
+      await new Promise<void>(resolve => imgServer.listen(0, resolve));
+      const img = `http://127.0.0.1:${(imgServer.address() as {port: number}).port}`;
+      const fakeOpenGraph: typeof og = async () => ({
+        error: false,
+        html: '',
+        response: {},
+        result: {ogTitle: 'T', ...(ogWidth ? {ogImage: [{url: `${img}/${ogWidth}.jpg`}]} : {})},
+      });
+      const feedBody =
+        '<?xml version="1.0"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">' +
+        '<channel><title>T</title><description>D</description><link>https://example.com</link>' +
+        '<item><title>Item</title><link>https://example.test/a</link><guid>https://example.test/a</guid>' +
+        `<media:content url="${img}/${feedWidth}.jpg" width="${feedWidth}"/>` +
+        '<pubDate>Wed, 05 Aug 2026 09:00:00 GMT</pubDate></item></channel></rss>';
+      const feedServer = createServer((_req, res) => {
+        res.writeHead(200, {'Content-Type': 'application/rss+xml'});
+        res.end(feedBody);
+      });
+      await new Promise<void>(resolve => feedServer.listen(0, resolve));
+      const feedPort = (feedServer.address() as {port: number}).port;
+      fs.writeFileSync(
+        path.join(testDataDir, 'config.json'),
+        JSON.stringify({
+          string: '$title',
+          publishEmbed: true,
+          embedType: 'card',
+          runInterval: 60,
+          imageField: 'media:content',
+          ogUserAgent: 'bsky.rss/test',
+        }),
+        'utf8',
+      );
+      fs.writeFileSync(path.join(testDataDir, 'last.txt'), '2026-08-01T00:00:00.000Z', 'utf8');
+      const queued: QueueItems[] = [];
+      const fakeQueue: QueueHandler = {
+        writeQueue: async (item: QueueItems) => {
+          queued.push(item);
+          return queued;
+        },
+        start: async () => {},
+        runQueue: async (): Promise<QueueItems[]> => queued,
+        computeDelay: () => 0,
+      };
+      const testRssHandler = createRssHandler(fakeQueue, db, testLogger, fakeOpenGraph);
+      try {
+        const reader = await testRssHandler.init({
+          fetch_interval: 60,
+          fetch_url: new URL(`http://127.0.0.1:${feedPort}/feed.xml`),
+        });
+        await testRssHandler.start();
+        await waitUntil(() => queued.length > 0);
+        reader.stop();
+      } finally {
+        feedServer.close();
+        imgServer.close();
+      }
+      const image = queued[0]?.embed?.image;
+      return {requests, width: image ? (await Jimp.read(image)).bitmap.width : undefined};
+    }
+
+    it('swaps a 140-px feed image for a wide og:image, shrunk to 800 px', async () => {
+      const {requests, width} = await runSmallImageCase(140, 1100);
+      assert.deepStrictEqual(requests, ['/140.jpg', '/1100.jpg']);
+      assert.strictEqual(width, 800);
+    });
+
+    it('keeps the wider of a small feed image and a small og:image, at its native size', async () => {
+      assert.strictEqual((await runSmallImageCase(140, 300)).width, 300);
+      assert.strictEqual((await runSmallImageCase(300, 140)).width, 300);
+    });
+
+    it('does not download the og:image when the feed image is already sharp', async () => {
+      const {requests, width} = await runSmallImageCase(700, 1100);
+      assert.deepStrictEqual(requests, ['/700.jpg']);
+      assert.strictEqual(width, 700);
+    });
+
     it('asks YouTube oEmbed for a thumbnail when a YouTube link has no og:image', async () => {
       const link = 'https://www.youtube.com/watch?v=abc';
       const {oembedCalls, embed} = await runOembedCase(link, undefined);

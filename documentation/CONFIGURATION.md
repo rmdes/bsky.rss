@@ -300,6 +300,10 @@ Feed structure (also matched inside a `<media:group>`):
 </item>
 ```
 
+When an item lists several `media:content` images, the one with the largest `width`
+attribute is used (feeds like the Guardian's list a 140-px thumbnail before a larger one).
+Images without a `width` rank after those with one; with no widths at all, the first wins.
+
 **Enclosure (podcasts, media):**
 ```json
 {"imageField": "enclosure"}
@@ -326,7 +330,11 @@ it empty means no field-driven image.
   skipped, and the next matching element is tried
 - If field not found → no image uploaded
 - If URL is invalid → logs error, no image
-- If image too large → auto-resized (max 1MB)
+- Card images wider than 800 px are shrunk to 800 px; smaller ones keep their own size
+  (never upscaled, which only adds blur). Both are re-encoded as JPEG.
+- If the feed's image is narrower than 600 px, the page's `og:image` is tried as well
+  (in fleet mode also the card service image, see `cardServiceFallback` in
+  [fleet.md](fleet.md)), and the first one at least 600 px wide is used, else the widest.
 
 ---
 

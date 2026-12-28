@@ -1,5 +1,5 @@
-import {JimpMime} from 'jimp';
 import {Jimp} from '../shared/feedSource/jimp.ts';
+import {MIN_SHARP_WIDTH, toCardJpeg} from '../shared/feedSource/cardImage.ts';
 import axios from 'axios';
 import http from 'node:http';
 import https from 'node:https';
@@ -79,7 +79,18 @@ export interface ParsedEmbed {
   imageUrl?: string;
   imageAlt?: string;
   type?: string;
+  // Tried at post time when imageUrl decodes narrower than MIN_SHARP_WIDTH: the page's og:image,
+  // then the card service image. Stored with the rest of the embed in queue_items.embed_json.
+  altImageUrls?: string[];
 }
+
+// A downloaded card image: the JPEG to upload and the width it decoded at, before any resize.
+export interface CardImage {
+  data: Buffer;
+  width: number;
+}
+
+const CARD_SERVICE_HOST = 'cardyb.bsky.app';
 
 export interface ParsedItem {
   title: string;
@@ -296,7 +307,7 @@ export class FeedReader {
     this.reader.stop();
   }
 
-  async resolveEmbedImage(imageUrl: string): Promise<Buffer | undefined> {
+  async resolveEmbedImage(imageUrl: string): Promise<CardImage | undefined> {
     const startedAt = Date.now();
     try {
       return await this.sharedLimiters.withImageLimit(
@@ -340,8 +351,8 @@ export class FeedReader {
             return undefined;
           }
 
-          // Resize if valid
-          return image.resize({w: 800}).getBuffer(JimpMime.jpeg, {quality: 80});
+          const width = image.bitmap.width;
+          return {data: await toCardJpeg(image), width};
         },
         {logger: this.runtime.logger, botId: this.botId},
       );
@@ -479,6 +490,10 @@ export class FeedReader {
       }
 
       let imageUrl: string | undefined = item.imageUrl;
+      // Only the feed's own image gets alternatives: one known to be wide enough needs none.
+      const feedImageMaybeSmall =
+        imageUrl !== undefined && (item.imageWidth ?? 0) < MIN_SHARP_WIDTH;
+      let ogImageUrl: string | undefined;
 
       let description: string | undefined;
       if (this.config.forceDescriptionEmbed) {
@@ -507,12 +522,11 @@ export class FeedReader {
           pageUrl?: string;
         };
         this.runtime.operations.recordOpenGraphSuccess();
-        if (!imageUrl) {
-          imageUrl = absolutizeImageUrl(
-            openGraphResult.ogImage?.[0]?.url,
-            openGraphResult.pageUrl || url,
-          );
-        }
+        ogImageUrl = absolutizeImageUrl(
+          openGraphResult.ogImage?.[0]?.url,
+          openGraphResult.pageUrl || url,
+        );
+        imageUrl ??= ogImageUrl;
         if (!description) {
           description = openGraphResult.ogDescription ?? item.description ?? item.content;
         }
@@ -565,13 +579,20 @@ export class FeedReader {
 
       // Last resort: Bluesky's card service, which some publishers serve while refusing the bot.
       // A refused page also gets the service's title and description instead of the feed's.
-      if (embed && (!openGraphFetch.ok || !embed.imageUrl)) {
+      // A small or unknown-width feed image may have a sharper twin: one lookup is acceptable.
+      if (embed && (!openGraphFetch.ok || !embed.imageUrl || feedImageMaybeSmall)) {
         const card = await this.serviceCard(url);
         if (card && !openGraphFetch.ok) {
           embed.title = card.title ?? embed.title;
           embed.description = card.description ?? embed.description;
         }
         if (card?.image && !embed.imageUrl) embed.imageUrl = card.image;
+        if (feedImageMaybeSmall) {
+          const alternatives = [...new Set([ogImageUrl, card?.image])].filter(
+            (alt): alt is string => alt !== undefined && alt !== embed?.imageUrl,
+          );
+          if (alternatives.length > 0) embed.altImageUrls = alternatives;
+        }
       }
     }
 
@@ -610,18 +631,43 @@ export class FeedReader {
    */
   async resolveCardImage(embed: ParsedEmbed): Promise<Buffer | undefined> {
     const image = embed.imageUrl ? await this.resolveEmbedImage(embed.imageUrl) : undefined;
-    if (image) return image;
+    if (image) return (await this.sharperAlternative(image, embed.altImageUrls ?? [])).data;
     if (isYouTubeUrl(embed.uri)) {
       const thumbnail = await this.youtubeThumbnailUrl(embed.uri);
       // Already tried: the parse-time fallback may have put this very thumbnail in imageUrl.
       if (!thumbnail || thumbnail === embed.imageUrl) return undefined;
-      return this.resolveEmbedImage(thumbnail);
+      return (await this.resolveEmbedImage(thumbnail))?.data;
     }
     // A stored image that won't download: last try, the card service's image for this link.
     if (!embed.imageUrl) return undefined;
     const card = await this.serviceCard(embed.uri);
     if (!card?.image || card.image === embed.imageUrl) return undefined;
-    return this.resolveEmbedImage(card.image);
+    return (await this.resolveEmbedImage(card.image))?.data;
+  }
+
+  // A primary narrower than MIN_SHARP_WIDTH: try up to 2 alternatives in order, stop at the first
+  // sharp one, else keep the widest (the primary wins ties).
+  private async sharperAlternative(primary: CardImage, alternatives: string[]): Promise<CardImage> {
+    let best = primary;
+    let bestUrl: string | undefined;
+    for (const url of alternatives.slice(0, 2)) {
+      if (best.width >= MIN_SHARP_WIDTH) break;
+      const alternative = await this.resolveEmbedImage(url);
+      if (alternative && alternative.width > best.width) {
+        best = alternative;
+        bestUrl = url;
+      }
+    }
+    if (bestUrl) {
+      const host = new URL(bestUrl).hostname;
+      const kind = host === CARD_SERVICE_HOST ? 'card service' : `og:image (${host})`;
+      this.runtime.logger.verbose(
+        'FETCH',
+        `Card image ${best.width}px from ${kind} instead of ${primary.width}px feed image`,
+        this.botId,
+      );
+    }
+    return best;
   }
 
   // Shares the Open Graph concurrency limit and timeout; never throws (undefined = no card).

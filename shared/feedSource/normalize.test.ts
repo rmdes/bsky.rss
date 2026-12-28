@@ -304,3 +304,16 @@ test('normalizeFeed resolves a requested mappedValues key to empty string for JS
 
   assert.deepEqual(items[0]?.mappedValues, {author: ''});
 });
+
+test('normalizeFeed carries the declared width of the chosen media:content image', () => {
+  const parsed = parseRawFeed(`<?xml version="1.0"?>
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>T</title>
+<item><title>A</title><link>https://example.com/a</link>
+<media:content url="https://example.com/140.jpg" width="140"/>
+<media:content url="https://example.com/460.jpg" width="460"/>
+</item></channel></rss>`);
+  const items = normalizeFeed(parsed, {imageField: 'media:content'});
+
+  assert.equal(items[0]?.imageUrl, 'https://example.com/460.jpg');
+  assert.equal(items[0]?.imageWidth, 460);
+});

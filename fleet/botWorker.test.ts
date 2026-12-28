@@ -13,6 +13,7 @@ import {Logger, type LogLevel, type LogRecord} from '../shared/logging/logger.ts
 class FakeFeedReader {
   private handler: ((item: ParsedItem) => void) | null = null;
   public resolvedImageUrls: string[] = [];
+  public resolvedEmbeds: unknown[] = [];
   onItem(handler: (item: ParsedItem) => void): void {
     this.handler = handler;
   }
@@ -30,6 +31,7 @@ class FakeFeedReader {
   }
   // The YouTube fallback inside the real resolveCardImage is covered in feedReader.test.ts.
   async resolveCardImage(embed: {imageUrl?: string}): Promise<Buffer | undefined> {
+    this.resolvedEmbeds.push(embed);
     return embed.imageUrl ? this.resolveEmbedImage(embed.imageUrl) : undefined;
   }
 }
@@ -306,6 +308,29 @@ test("an embed's imageUrl is resolved via FeedReader.resolveCardImage before pos
   assert.deepEqual(fr.resolvedImageUrls, ['https://example.com/img.jpg']);
   assert.ok(bskyClient.posted[0]!.embed?.image);
   assert.equal(bskyClient.posted[0]!.embed?.image!.toString(), 'fake-image');
+});
+
+test('altImageUrls survive the durable queue and reach resolveCardImage', async t => {
+  const {worker, feedReader} = makeWorker(t);
+  await worker.start();
+  const fr = feedReader as FakeFeedReader;
+  const embed = {
+    uri: 'https://example.com',
+    title: 'Example',
+    imageUrl: 'https://example.com/140.jpg',
+    altImageUrls: ['https://example.com/og.jpg', 'https://cardyb.bsky.app/v1/image?url=x'],
+    type: 'card',
+  };
+  fr.emit({
+    title: 't',
+    content: 'c',
+    languages: [],
+    itemDate: new Date().toISOString(),
+    dedupeKey: 'k',
+    embed,
+  });
+  await worker.drainOnce();
+  assert.deepEqual(fr.resolvedEmbeds, [embed]);
 });
 
 test('an embed with no imageUrl posts with embed.image undefined, no resolve call made', async t => {

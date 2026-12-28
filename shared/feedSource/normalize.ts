@@ -1,6 +1,6 @@
 import type {AtomFeed, JsonFeed, RdfFeed, RssFeed} from 'feedsmith';
 import type {FeedSourceConfig, NormalizedItem, ParsedFeedResult} from './types.ts';
-import {resolveImageUrl} from './imageResolver.ts';
+import {resolveImage} from './imageResolver.ts';
 import {resolveMappedValues} from './mappedValues.ts';
 
 function extractGeo(
@@ -108,7 +108,7 @@ export function normalizeFeed(
   if (parsed.format === 'rss') {
     return (parsed.feed.items ?? []).map(item => ({
       ...normalizeRssItem(item),
-      imageUrl: resolveImageUrl(item, config.imageField),
+      ...resolveImage(item, config.imageField),
       mappedValues: resolveMappedValues(item, config.mappedValues),
     }));
   }
@@ -117,7 +117,7 @@ export function normalizeFeed(
     // imageField resolution applies here too.
     return (parsed.feed.entries ?? []).map(entry => ({
       ...normalizeAtomEntry(entry),
-      imageUrl: resolveImageUrl(entry, config.imageField),
+      ...resolveImage(entry, config.imageField),
       mappedValues: resolveMappedValues(entry, config.mappedValues),
     }));
   }
@@ -128,7 +128,7 @@ export function normalizeFeed(
   }
   return (parsed.feed.items ?? []).map(item => ({
     ...normalizeRdfItem(item),
-    imageUrl: resolveImageUrl(item, config.imageField),
+    ...resolveImage(item, config.imageField),
     mappedValues: resolveMappedValues(item, config.mappedValues),
   }));
 }
