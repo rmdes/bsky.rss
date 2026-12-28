@@ -1354,7 +1354,7 @@ __metadata:
     eslint: "npm:^10.0.0"
     feedsmith: "npm:^3.1.0"
     gts: "npm:7.0.0"
-    html-entities: "npm:2.6.2"
+    html-entities: "npm:2.6.3"
     jimp: "npm:2.4.0"
     open-graph-scraper: "npm:6.14.2"
     tsx: "npm:4.23.16"
@@ -2597,10 +2597,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"html-entities@npm:2.6.2":
-  version: 2.6.2
-  resolution: "html-entities@npm:2.6.2"
-  checksum: 10c0/0401514efc7e18e2df75474ef76844148ffb103e31b72eba6e1f7965fcc56ee4a0a2dae1bf6789689a3580f3ad79769dedb32b06d2285424c2e012bf5394fc08
+"html-entities@npm:2.6.3":
+  version: 2.6.3
+  resolution: "html-entities@npm:2.6.3"
+  checksum: 10c0/803b3330a03602ab8e9f2af3bbcc05e2e11c26709905d2b240d189c3ee1140c64cab52322bd4a194cb4c24f05c891deee18eec18919ea143a579a9d3ac5ef208
   languageName: node
   linkType: hard
 
