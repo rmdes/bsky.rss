@@ -11,6 +11,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.19.4] - 2026-12-29
+
+### Fixed
+- **Slow feeds no longer fail every poll.** Feed fetches get their own timeout, `sharedLimiters.feedFetchTimeoutMs`
+  (default 30 s). `httpTimeoutMs` now caps only Open Graph and image fetches. A FreshRSS user query that took
+  11–13 s had been failing every poll on the old shared 10 s limit.
+- **Unusable items are skipped once.** An item that can never be posted as is (no title, or no link when a card
+  is needed) is caught before any network work, logged once, and not retried on every poll. Before, a feed
+  sending untitled items failed thousands of times a day, each failure after an Open Graph fetch. Network
+  failures are still retried. The item stays skipped for up to 96 h, even if the source fixes it.
+
+### Changed
+- **Failing feeds are named.** The 5-minute fleet summary lists the failing bots, e.g. `1 feed failing
+  (polbegov-fr)`. A feed that stays down logs `Feed still failing after N polls (category)` once an hour. Axios
+  timeouts are now reported as `timeout`, not `connection`.
+
+---
+
 ## [2.19.3] - 2026-12-29
 
 ### Fixed

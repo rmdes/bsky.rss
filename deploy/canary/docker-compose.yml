@@ -1,7 +1,7 @@
 services:
   seismes-fr-test:
     container_name: seismes-fr-test
-    image: ghcr.io/rmdes/bsky.rss:2.19.3
+    image: ghcr.io/rmdes/bsky.rss:2.19.4
     env_file:
       - .env
     volumes:
