@@ -47,7 +47,8 @@ export function createPoller(
   }
 
   const fetchBody = options.fetchBody ?? defaultFetch;
-  const fetchTimeoutMs = options.fetchTimeoutMs ?? 10_000;
+  // Some feeds (FreshRSS user queries) take over 10 s to answer.
+  const fetchTimeoutMs = options.fetchTimeoutMs ?? 30_000;
   let timer: NodeJS.Timeout | null = null;
   let callbacks: FeedSourceCallbacks | null = null;
   let polling = false;

@@ -10,6 +10,8 @@ export function createFeedSource(
   return createPoller(feedUrl, intervalMinutes, config, options);
 }
 
+export {MissingItemFieldError, linkForLog} from './types.ts';
+
 // Re-export markdown link functions for convenience
 export {extractMarkdownLinks, finalizeMarkdownLinks, buildFacets} from './markdownLinks.ts';
 

@@ -5,7 +5,11 @@ import type {QueueHandler} from './queueHandler.ts';
 import type {DbHandler} from './dbHandler.ts';
 import og from 'open-graph-scraper';
 import {decode} from 'html-entities';
-import {createFeedSource} from '../../shared/feedSource/index.ts';
+import {
+  createFeedSource,
+  linkForLog,
+  MissingItemFieldError,
+} from '../../shared/feedSource/index.ts';
 import type {FeedSource, NormalizedItem} from '../../shared/feedSource/index.ts';
 import {
   extractMarkdownLinks,
@@ -96,12 +100,22 @@ export function createRssHandler(
     // Before any Open Graph/image/oEmbed fetch: a stale item is dropped either way.
     if (new Date(useDate) <= new Date(lastDate)) return;
 
-    const parsed = parseString(config.string, item, config.truncate === true);
+    let parsed: ParseResult;
+    try {
+      parsed = parseString(config.string, item, config.truncate === true);
+    } catch (error) {
+      if (!(error instanceof MissingItemFieldError)) throw error;
+      // Can never be posted as-is: count it as handled (lastDate moves past it once the batch
+      // ends, like a queued item), so the next poll drops it as stale instead of failing again.
+      logger.summary('FETCH', `Skipping item without a ${error.field}: ${linkForLog(item.link)}`);
+      if (!batchMax || new Date(useDate) > new Date(batchMax)) batchMax = useDate;
+      return;
+    }
     let embed: Embed | undefined = undefined;
     let title: string | undefined = undefined;
 
     if (config.publishEmbed) {
-      if (!item.link) throw new Error('No link provided from RSS reader to fetch Open Graph data.');
+      if (!item.link) throw new MissingItemFieldError('link');
       const url = item.link;
 
       if (config.removeDuplicate) {
@@ -308,11 +322,11 @@ export function createRssHandler(
 
     function resolveToken(token: string): string | undefined {
       if (token === '$title') {
-        if (!item.title) throw new Error('No title provided from RSS reader.');
+        if (!item.title) throw new MissingItemFieldError('title');
         return config.titleClearHTML ? decodeHTML(removeHTMLTags(item.title)) : item.title;
       }
       if (token === '$link') {
-        if (!item.link) throw new Error('No link provided from RSS reader.');
+        if (!item.link) throw new MissingItemFieldError('link');
         return item.link;
       }
       if (token === '$description') {
@@ -359,7 +373,7 @@ export function createRssHandler(
     }
 
     if (templateForPresenceChecks.includes('$title')) {
-      if (!item.title) throw new Error('No title provided from RSS reader.');
+      if (!item.title) throw new MissingItemFieldError('title');
 
       if (config.titleClearHTML) {
         parsedString = parsedString.replace('$title', decodeHTML(removeHTMLTags(item.title)));
@@ -369,7 +383,7 @@ export function createRssHandler(
     }
 
     if (templateForPresenceChecks.includes('$link')) {
-      if (!item.link) throw new Error('No link provided from RSS reader.');
+      if (!item.link) throw new MissingItemFieldError('link');
       parsedString = parsedString.replace('$link', item.link);
     }
 

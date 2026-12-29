@@ -52,6 +52,7 @@ function createRuntime(
   fetchOpenGraph?: (url: string, userAgent: string, timeoutMs: number) => Promise<unknown>,
   fetchYouTubeOembed?: typeof fetch,
   fetchCardService?: typeof fetch,
+  now: () => Date = () => fixedNow,
 ): {
   operations: BotOperations;
   logger: Logger;
@@ -63,10 +64,10 @@ function createRuntime(
 } {
   const records: LogRecord[] = [];
   return {
-    operations: new BotOperations(botId, () => fixedNow),
+    operations: new BotOperations(botId, now),
     logger: new Logger({
       defaultLevel: 'debug',
-      now: () => fixedNow,
+      now,
       sink: (_line, record) => records.push(record),
     }),
     records,
@@ -87,6 +88,11 @@ function createInstrumentedReader(
     fetchOpenGraph?: (url: string, userAgent: string, timeoutMs: number) => Promise<unknown>;
     fetchYouTubeOembed?: typeof fetch;
     fetchCardService?: typeof fetch;
+    fetchFeedBody?: (url: string, timeoutMs: number) => Promise<string>;
+    feedFetchTimeoutMs?: number;
+    feedUrl?: URL;
+    fetchIntervalMinutes?: number;
+    now?: () => Date;
   } = {},
 ) {
   const botId = options.botId ?? 'test-bot';
@@ -97,17 +103,21 @@ function createInstrumentedReader(
   t.after(() => store.close());
   const identityStore = options.identityStore ?? new BotStore(join(dir, 'identity.sqlite'));
   if (!options.identityStore) t.after(() => identityStore.close());
-  const runtime = createRuntime(
-    botId,
-    options.fetchOpenGraph,
-    options.fetchYouTubeOembed,
-    options.fetchCardService,
-  );
+  const runtime = {
+    ...createRuntime(
+      botId,
+      options.fetchOpenGraph,
+      options.fetchYouTubeOembed,
+      options.fetchCardService,
+      options.now,
+    ),
+    fetchFeedBody: options.fetchFeedBody,
+  };
   const reader = new FeedReader(
     botId,
     identifier,
-    new URL('http://127.0.0.1:1/feed.xml'),
-    5,
+    options.feedUrl ?? new URL('http://127.0.0.1:1/feed.xml'),
+    options.fetchIntervalMinutes ?? 5,
     {string: '$title', ...options.config},
     store,
     identityStore,
@@ -116,10 +126,13 @@ function createInstrumentedReader(
       maxConcurrentImageJobs: 1,
       maxImageDownloadBytes: 10_000_000,
       httpTimeoutMs: 5000,
+      ...(options.feedFetchTimeoutMs === undefined
+        ? {}
+        : {feedFetchTimeoutMs: options.feedFetchTimeoutMs}),
     }),
     runtime,
   );
-  return {reader, runtime, store};
+  return {reader, runtime, store, identityStore};
 }
 
 test('removeHTMLTags strips tags and collapses whitespace', () => {
@@ -771,7 +784,7 @@ test('a single bad item is logged but does not affect feed health state', async 
     'test-bot',
     new URL(`http://127.0.0.1:${port}/feed.xml`),
     60,
-    {string: '$title'}, // the bad item has no title, so parseString throws for it
+    {string: '$link'},
     store,
     identityStore,
     new SharedLimiters({
@@ -783,7 +796,11 @@ test('a single bad item is logged but does not affect feed health state', async 
     runtime,
   );
   t.after(() => reader.stop());
-  reader.onItem(() => undefined);
+  // A title-less item is now skipped on purpose (see the MissingItemFieldError tests), so the
+  // bad item here is one whose handling throws.
+  reader.onItem(() => {
+    throw new Error('database is not open');
+  });
   reader.start();
 
   await new Promise<void>(resolve => {
@@ -871,6 +888,7 @@ test('a feed-fetch failure is recorded and logged per-bot, not an uncaught excep
       maxConcurrentImageJobs: 1,
       maxImageDownloadBytes: 10_000_000,
       httpTimeoutMs: 500,
+      feedFetchTimeoutMs: 500,
     }),
     runtime,
   );
@@ -1905,4 +1923,202 @@ test('resolveEmbedImage decodes a WebP image and returns a JPEG buffer', async t
   assert.ok(result, 'a WebP image should resolve to a Buffer, not undefined');
   assert.equal(result.data[0], 0xff); // re-encoded as JPEG
   assert.equal(result.data[1], 0xd8);
+});
+
+function summaries(records: LogRecord[]): string[] {
+  return records.filter(record => record.level === 'summary').map(record => record.message);
+}
+
+async function waitFor(done: () => boolean, timeoutMs = 5000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!done()) {
+    if (Date.now() > deadline) throw new Error('waitFor timed out');
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
+
+test('the feed fetch uses feedFetchTimeoutMs (30 s by default), not httpTimeoutMs', async t => {
+  for (const [configured, expected] of [
+    [undefined, 30_000],
+    [45_000, 45_000],
+  ] as const) {
+    const timeouts: number[] = [];
+    const {reader} = createInstrumentedReader(t, {
+      feedFetchTimeoutMs: configured,
+      fetchFeedBody: async (_url, timeoutMs) => {
+        timeouts.push(timeoutMs);
+        return sampleFeedWithOneItem;
+      },
+    });
+    t.after(() => reader.stop());
+    reader.onItem(() => undefined);
+    reader.start();
+    await waitFor(() => timeouts.length > 0);
+    reader.stop();
+    assert.deepEqual(timeouts, [expected]);
+  }
+});
+
+test('the Open Graph fetch keeps httpTimeoutMs when feedFetchTimeoutMs is set', async t => {
+  const timeouts: number[] = [];
+  const {reader} = createInstrumentedReader(t, {
+    feedFetchTimeoutMs: 45_000,
+    config: {publishEmbed: true, embedType: 'card'},
+    fetchOpenGraph: async (_url, _userAgent, timeoutMs) => {
+      timeouts.push(timeoutMs);
+      return {ogTitle: 'T'};
+    },
+  });
+  reader.onItem(() => undefined);
+  await handleItem(reader, normalizedItem({date: '2026-08-03T12:01:00.000Z'}));
+  assert.deepEqual(timeouts, [5000]);
+});
+
+test('a feed that keeps failing logs one reminder per hour, then its recovery', async t => {
+  const start = Date.parse('2026-12-29T10:00:00.000Z');
+  let now = new Date(start);
+  let fetches = 0;
+  const {reader, runtime} = createInstrumentedReader(t, {
+    now: () => now,
+    fetchIntervalMinutes: 1 / 300, // 200 ms: the poller's floor is 0.002 minutes
+    fetchFeedBody: async () => {
+      // Each poll lands 25 minutes after the previous one: 0, 25, 50, 75, ... minutes.
+      now = new Date(start + fetches * 25 * 60_000);
+      fetches++;
+      if (fetches <= 7) {
+        // The shape axios really throws on a timeout.
+        throw Object.assign(new Error('timeout of 30000ms exceeded'), {code: 'ECONNABORTED'});
+      }
+      return sampleFeedWithOneItem;
+    },
+  });
+  t.after(() => reader.stop());
+  reader.onItem(() => undefined);
+  reader.start();
+  await waitFor(() => runtime.operations.snapshot().counters.feedPollSucceeded > 0);
+  reader.stop();
+
+  assert.deepEqual(summaries(runtime.records), [
+    'Feed unavailable (timeout)',
+    'Feed still failing after 4 polls (timeout)',
+    'Feed still failing after 7 polls (timeout)',
+    'Feed recovered after 7 failed poll(s)',
+  ]);
+});
+
+test('an item without a title is skipped before any Open Graph fetch, logged once, and not retried', async t => {
+  let openGraphCalls = 0;
+  const {reader, runtime, store} = createInstrumentedReader(t, {
+    config: {string: '$title $link', publishEmbed: true, embedType: 'card'},
+    fetchOpenGraph: async () => {
+      openGraphCalls++;
+      return {ogTitle: 'T'};
+    },
+  });
+  const emitted: ParsedItem[] = [];
+  reader.onItem(parsed => emitted.push(parsed));
+  const link = 'https://news.example.org/en/item-1?utm_source=feed&token=abc';
+  const item = normalizedItem({
+    id: link,
+    title: undefined,
+    link,
+    date: '2026-08-03T12:01:00.000Z',
+  });
+
+  await handleItem(reader, item);
+  assert.equal(openGraphCalls, 0);
+  assert.equal(emitted.length, 0);
+  assert.deepEqual(summaries(runtime.records), [
+    'Skipping item without a title: news.example.org/en/item-1',
+  ]);
+  assert.equal(store.seenValueExists(computeDedupeKey('test-bot', link)), true);
+
+  await handleItem(reader, item);
+  assert.equal(openGraphCalls, 0);
+  assert.equal(emitted.length, 0);
+  assert.equal(summaries(runtime.records).length, 1);
+  assert.equal(
+    runtime.records.some(record => record.message.includes('Item handling failed')),
+    false,
+  );
+});
+
+test('a link-less item with publishEmbed is skipped before any Open Graph fetch, logged once', async t => {
+  let openGraphCalls = 0;
+  const {reader, runtime} = createInstrumentedReader(t, {
+    config: {string: '$title', publishEmbed: true, embedType: 'card'},
+    fetchOpenGraph: async () => {
+      openGraphCalls++;
+      return {ogTitle: 'T'};
+    },
+  });
+  const emitted: ParsedItem[] = [];
+  reader.onItem(parsed => emitted.push(parsed));
+  const item = normalizedItem({
+    id: 'guid-without-link',
+    title: 'Has a title',
+    link: undefined,
+    date: '2026-08-03T12:01:00.000Z',
+  });
+
+  await handleItem(reader, item);
+  await handleItem(reader, item);
+  assert.equal(openGraphCalls, 0);
+  assert.equal(emitted.length, 0);
+  assert.equal(summaries(runtime.records).length, 1);
+  assert.match(summaries(runtime.records)[0] ?? '', /^Skipping item without a link/);
+  assert.equal(
+    runtime.records.some(record => record.message.includes('Item handling failed')),
+    false,
+  );
+});
+
+test('an item skipped for its missing title does not block a bot sharing the identity', async t => {
+  const first = createInstrumentedReader(t, {botId: 'bot-a', identifier: 'shared.example'});
+  const second = createInstrumentedReader(t, {
+    botId: 'bot-b',
+    identifier: 'shared.example',
+    identityStore: first.identityStore,
+    config: {string: '$link'},
+  });
+  const emitted: ParsedItem[] = [];
+  first.reader.onItem(parsed => emitted.push(parsed));
+  second.reader.onItem(parsed => emitted.push(parsed));
+  const item = normalizedItem({title: undefined, date: '2026-08-03T12:01:00.000Z'});
+
+  await handleItem(first.reader, item);
+  await handleItem(second.reader, item);
+
+  assert.deepEqual(
+    emitted.map(parsed => parsed.content),
+    ['https://example.com/default-item'],
+  );
+});
+
+test('an item with a title whose handling fails transiently is retried, Open Graph included', async t => {
+  let openGraphCalls = 0;
+  const {reader, runtime} = createInstrumentedReader(t, {
+    config: {publishEmbed: true, embedType: 'card'},
+    fetchOpenGraph: async () => {
+      openGraphCalls++;
+      throw new Error('socket hang up');
+    },
+  });
+  const item = normalizedItem({date: '2026-08-03T12:01:00.000Z'});
+  reader.onItem(() => {
+    throw new Error('database is not open');
+  });
+  await assert.rejects(handleItem(reader, item), /database is not open/);
+
+  const emitted: ParsedItem[] = [];
+  reader.onItem(parsed => emitted.push(parsed));
+  await handleItem(reader, item);
+
+  assert.equal(openGraphCalls, 2);
+  assert.equal(emitted.length, 1);
+  assert.equal(emitted[0]?.embed?.title, 'Default Title');
+  assert.equal(
+    summaries(runtime.records).some(message => message.startsWith('Skipping item')),
+    false,
+  );
 });

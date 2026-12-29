@@ -11,8 +11,9 @@ import {SharedLimiters} from './sharedLimiters.ts';
 import {BotOperations, classifyFeedFailure} from './botOperations.ts';
 import {Logger, formatDebugError} from '../shared/logging/logger.ts';
 import {retryOnce} from '../shared/http/retryOnce.ts';
-import {createFeedSource} from '../shared/feedSource/index.ts';
+import {createFeedSource, linkForLog, MissingItemFieldError} from '../shared/feedSource/index.ts';
 import type {FeedSource, NormalizedItem} from '../shared/feedSource/index.ts';
+import type {FetchFeedBody} from '../shared/feedSource/types.ts';
 import {absolutizeImageUrl, isYouTubeUrl, youtubeThumbnail} from '../shared/feedSource/imageUrl.ts';
 import {fetchServiceCard, type ServiceCard} from './cardService.ts';
 import {
@@ -65,6 +66,7 @@ export interface FeedReaderRuntime {
   // Last-resort link cards from Bluesky's card service (fleet.json "cardServiceFallback").
   cardServiceFallback?: boolean;
   fetchCardService?: typeof fetch; // injectable for tests; default is global fetch
+  fetchFeedBody?: FetchFeedBody; // injectable for tests; default is the poller's axios fetch
 }
 
 const DEFAULT_OG_USER_AGENT =
@@ -131,11 +133,11 @@ export function parseString(
 ): {text: string; facets: MarkdownFacet[]} {
   function resolveToken(token: string): string | undefined {
     if (token === '$title') {
-      if (!item.title) throw new Error('No title provided from RSS reader.');
+      if (!item.title) throw new MissingItemFieldError('title');
       return titleClearHTML ? decodeHTMLTwice(removeHTMLTags(item.title)) : item.title;
     }
     if (token === '$link') {
-      if (!item.link) throw new Error('No link provided from RSS reader.');
+      if (!item.link) throw new MissingItemFieldError('link');
       return item.link;
     }
     if (token === '$description') {
@@ -175,7 +177,7 @@ export function parseString(
   }
 
   if (templateForPresenceChecks.includes('$title')) {
-    if (!item.title) throw new Error('No title provided from RSS reader.');
+    if (!item.title) throw new MissingItemFieldError('title');
     result = result.replace(
       '$title',
       titleClearHTML ? decodeHTMLTwice(removeHTMLTags(item.title)) : item.title,
@@ -183,7 +185,7 @@ export function parseString(
   }
 
   if (templateForPresenceChecks.includes('$link')) {
-    if (!item.link) throw new Error('No link provided from RSS reader.');
+    if (!item.link) throw new MissingItemFieldError('link');
     result = result.replace('$link', item.link);
   }
 
@@ -248,7 +250,7 @@ export class FeedReader {
       feedUrl,
       fetchIntervalMinutes,
       {imageField: config.imageField, mappedValues: config.mappedValues},
-      {fetchTimeoutMs: sharedLimiters.httpTimeoutMs},
+      {fetchTimeoutMs: sharedLimiters.feedFetchTimeoutMs, fetchBody: runtime.fetchFeedBody},
     );
   }
 
@@ -294,9 +296,16 @@ export class FeedReader {
           return;
         }
         const category = classifyFeedFailure(err.cause ?? err);
-        const {becameFailing} = this.runtime.operations.recordFeedFailure(category);
+        const {becameFailing, remind, consecutiveFailures} =
+          this.runtime.operations.recordFeedFailure(category);
         if (becameFailing) {
           this.runtime.logger.summary('FEED', `Feed unavailable (${category})`, this.botId);
+        } else if (remind) {
+          this.runtime.logger.summary(
+            'FEED',
+            `Feed still failing after ${consecutiveFailures} polls (${category})`,
+            this.botId,
+          );
         }
         this.runtime.logger.debug('FEED', formatDebugError(err.cause ?? err), this.botId);
       },
@@ -398,6 +407,8 @@ export class FeedReader {
     // for every already-queued item on any feed where guid !== link (e.g. WordPress's
     // <guid isPermaLink="false">), letting it enqueue and post a second time at cutover.
     const dedupeKey = computeDedupeKey(this.identifier, item.link || item.id);
+    // Already found unusable by this bot (see the MissingItemFieldError catch below).
+    if (this.store.seenValueExists(dedupeKey)) return;
 
     if (this.config.freshnessFrom === 'firstSeen') {
       // Freshness counts from first sight here, so an item must never be "first seen" twice:
@@ -448,7 +459,15 @@ export class FeedReader {
       // Not queued (e.g. the bot's store closed under a reload): release the claim so the next
       // poll retries the item instead of skipping it as already published.
       this.identityStore.deleteSeenValue(dedupeKey);
-      throw error;
+      if (!(error instanceof MissingItemFieldError)) throw error;
+      // This bot's template can never be built from this item: remember that on this bot
+      // only (another bot on the identity may not need the field), and say so once.
+      this.store.writeSeenValue(dedupeKey);
+      this.runtime.logger.summary(
+        'FEED',
+        `Skipping item without a ${error.field}: ${linkForLog(itemUrl)}`,
+        this.botId,
+      );
     }
   }
 
@@ -470,11 +489,20 @@ export class FeedReader {
       );
       return;
     }
+    // Before any network work: an item the template can't be built from throws
+    // MissingItemFieldError here, not after an Open Graph fetch.
+    const parsed = parseString(
+      this.config.string,
+      item,
+      this.config.truncate === true,
+      this.config.titleClearHTML === true,
+      this.config.descriptionClearHTML === true,
+    );
     let embed: ParsedEmbed | undefined;
 
     if (this.config.publishEmbed) {
       const url = itemUrl;
-      if (!url) throw new Error('No link provided from RSS reader to fetch Open Graph data.');
+      if (!url) throw new MissingItemFieldError('link');
 
       // Dedup check runs before any network fetch, matching rssHandler.ts's real
       // ordering today — avoids the expensive OG/image fetch for known duplicates.
@@ -602,14 +630,6 @@ export class FeedReader {
       item.title && this.config.titleClearHTML
         ? decodeHTMLTwice(removeHTMLTags(item.title))
         : item.title;
-
-    const parsed = parseString(
-      this.config.string,
-      item,
-      this.config.truncate === true,
-      this.config.titleClearHTML === true,
-      this.config.descriptionClearHTML === true,
-    );
 
     this.itemHandler?.({
       title,

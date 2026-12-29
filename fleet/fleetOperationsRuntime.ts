@@ -137,7 +137,9 @@ export class FleetOperationsRuntime {
         formatFleetIntervalSummary({
           delta: subtractBotCounters(current, previous),
           queueDepth: activeWorkers.reduce((total, worker) => total + worker.queueLength(), 0),
-          feedsFailing: states.filter(state => state.feedState === 'failing').length,
+          failingBotIds: states
+            .filter(state => state.feedState === 'failing')
+            .map(state => state.botId),
           rssBytes: this.options.memoryUsage().rss,
           ogQueueDepth: ogQueue,
           imageQueueDepth: imageQueue,
