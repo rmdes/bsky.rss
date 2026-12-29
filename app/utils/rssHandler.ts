@@ -115,7 +115,7 @@ export function createRssHandler(
     let title: string | undefined = undefined;
 
     if (config.publishEmbed) {
-      if (!item.link) throw new Error('No link provided from RSS reader to fetch Open Graph data.');
+      if (!item.link) throw new MissingItemFieldError('link');
       const url = item.link;
 
       if (config.removeDuplicate) {

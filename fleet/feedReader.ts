@@ -502,7 +502,7 @@ export class FeedReader {
 
     if (this.config.publishEmbed) {
       const url = itemUrl;
-      if (!url) throw new Error('No link provided from RSS reader to fetch Open Graph data.');
+      if (!url) throw new MissingItemFieldError('link');
 
       // Dedup check runs before any network fetch, matching rssHandler.ts's real
       // ordering today — avoids the expensive OG/image fetch for known duplicates.

@@ -177,6 +177,9 @@ export function classifyFeedFailure(error: unknown): FeedFailureCategory {
 
   const code = stringProperty(error, 'code').toUpperCase();
   if (['ETIMEDOUT', 'ESOCKETTIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT'].includes(code)) return 'timeout';
+  // axios reports its own timeout as ECONNABORTED with a "timeout of Nms exceeded" message.
+  if (code === 'ECONNABORTED' && /timeout/i.test(stringProperty(error, 'message')))
+    return 'timeout';
   if (['ENOTFOUND', 'EAI_AGAIN'].includes(code)) return 'dns';
   if (code.startsWith('ERR_TLS') || code.includes('CERT')) return 'tls';
   if (['ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'EPIPE', 'UND_ERR_SOCKET'].includes(code))

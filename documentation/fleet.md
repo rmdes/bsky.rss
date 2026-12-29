@@ -214,7 +214,8 @@ fleet-wide startup log level. It defaults to `summary`.
     link>` (never the query string). The bot then skips that item silently on
     later polls, for as long as its seen records are kept (96 hours). Another
     bot sharing the account can still post it, if its own template doesn't
-    need that field.
+    need that field. If the source later fixes the item, it still stays
+    skipped until those seen records are pruned (up to 96 hours).
 - `verbose` includes `summary` and adds queued, duplicate, policy-skipped,
   successful-post, Open Graph fallback, and pushed-notification events.
 - `debug` includes `verbose` and adds sanitized external error detail and stack

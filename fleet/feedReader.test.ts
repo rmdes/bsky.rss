@@ -1985,7 +1985,10 @@ test('a feed that keeps failing logs one reminder per hour, then its recovery', 
       // Each poll lands 25 minutes after the previous one: 0, 25, 50, 75, ... minutes.
       now = new Date(start + fetches * 25 * 60_000);
       fetches++;
-      if (fetches <= 7) throw new Error('timeout of 30000ms exceeded');
+      if (fetches <= 7) {
+        // The shape axios really throws on a timeout.
+        throw Object.assign(new Error('timeout of 30000ms exceeded'), {code: 'ECONNABORTED'});
+      }
       return sampleFeedWithOneItem;
     },
   });
@@ -2034,6 +2037,36 @@ test('an item without a title is skipped before any Open Graph fetch, logged onc
   assert.equal(openGraphCalls, 0);
   assert.equal(emitted.length, 0);
   assert.equal(summaries(runtime.records).length, 1);
+  assert.equal(
+    runtime.records.some(record => record.message.includes('Item handling failed')),
+    false,
+  );
+});
+
+test('a link-less item with publishEmbed is skipped before any Open Graph fetch, logged once', async t => {
+  let openGraphCalls = 0;
+  const {reader, runtime} = createInstrumentedReader(t, {
+    config: {string: '$title', publishEmbed: true, embedType: 'card'},
+    fetchOpenGraph: async () => {
+      openGraphCalls++;
+      return {ogTitle: 'T'};
+    },
+  });
+  const emitted: ParsedItem[] = [];
+  reader.onItem(parsed => emitted.push(parsed));
+  const item = normalizedItem({
+    id: 'guid-without-link',
+    title: 'Has a title',
+    link: undefined,
+    date: '2026-08-03T12:01:00.000Z',
+  });
+
+  await handleItem(reader, item);
+  await handleItem(reader, item);
+  assert.equal(openGraphCalls, 0);
+  assert.equal(emitted.length, 0);
+  assert.equal(summaries(runtime.records).length, 1);
+  assert.match(summaries(runtime.records)[0] ?? '', /^Skipping item without a link/);
   assert.equal(
     runtime.records.some(record => record.message.includes('Item handling failed')),
     false,
