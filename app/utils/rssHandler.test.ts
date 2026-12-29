@@ -1227,6 +1227,64 @@ describe('rssHandler', () => {
     });
   });
 
+  describe('Items the template cannot be built from', () => {
+    it('skips an untitled item before any Open Graph fetch and logs it once, not every poll', async () => {
+      let openGraphCalls = 0;
+      const fakeOpenGraph: typeof og = async () => {
+        openGraphCalls++;
+        return {error: false, html: '', response: {}, result: {ogTitle: 'T'}};
+      };
+      const link = 'https://news.example.org/en/item-1?utm_source=feed&amp;token=abc';
+      const feedBody =
+        '<?xml version="1.0"?><rss version="2.0"><channel>' +
+        '<title>T</title><description>D</description><link>https://example.com</link>' +
+        `<item><link>${link}</link><guid>${link}</guid>` +
+        '<pubDate>Wed, 05 Aug 2026 09:00:00 GMT</pubDate></item></channel></rss>';
+      let feedRequests = 0;
+      const feedServer = createServer((_req, res) => {
+        feedRequests++;
+        res.writeHead(200, {'Content-Type': 'application/rss+xml'});
+        res.end(feedBody);
+      });
+      await new Promise<void>(resolve => feedServer.listen(0, resolve));
+      const feedPort = (feedServer.address() as {port: number}).port;
+      fs.writeFileSync(path.join(testDataDir, 'last.txt'), '2026-08-01T00:00:00.000Z', 'utf8');
+      const queued: QueueItems[] = [];
+      const fakeQueue: QueueHandler = {
+        writeQueue: async (item: QueueItems) => {
+          queued.push(item);
+          return queued;
+        },
+        start: async () => {},
+        runQueue: async (): Promise<QueueItems[]> => queued,
+        computeDelay: () => 0,
+      };
+      const summaries: string[] = [];
+      const logger = new Logger({
+        defaultLevel: 'summary',
+        sink: (_line, record) => summaries.push(record.message),
+      });
+      const testRssHandler = createRssHandler(fakeQueue, db, logger, fakeOpenGraph);
+      try {
+        const reader = await testRssHandler.init({
+          fetch_interval: 1 / 300, // 200 ms
+          fetch_url: new URL(`http://127.0.0.1:${feedPort}/feed.xml`),
+        });
+        await testRssHandler.start();
+        await waitUntil(() => feedRequests >= 3);
+        reader.stop();
+      } finally {
+        feedServer.close();
+      }
+      assert(feedRequests >= 3);
+      assert.strictEqual(openGraphCalls, 0);
+      assert.strictEqual(queued.length, 0);
+      assert.deepStrictEqual(summaries, [
+        'Skipping item without a title: news.example.org/en/item-1',
+      ]);
+    });
+  });
+
   describe('Cross-poll deduplication', () => {
     // The shared/feedSource poller deliberately re-delivers every parsed item on every
     // poll (feedsub used to hide this behind its own internal item history). This is the

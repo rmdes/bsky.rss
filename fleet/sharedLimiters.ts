@@ -83,11 +83,15 @@ export interface SharedLimitersConfig {
   maxConcurrentOpenGraphFetches: number;
   maxConcurrentImageJobs: number;
   maxImageDownloadBytes: number;
+  // Open Graph, card service, oEmbed and image fetches.
   httpTimeoutMs: number;
+  // The feed fetch only: some feeds (FreshRSS user queries) take over 10 s to answer.
+  feedFetchTimeoutMs?: number;
 }
 
 export class SharedLimiters {
   readonly httpTimeoutMs: number;
+  readonly feedFetchTimeoutMs: number;
   readonly maxImageDownloadBytes: number;
   private readonly ogLimiter: ConcurrencyLimiter;
   private readonly imageLimiter: ConcurrencyLimiter;
@@ -96,6 +100,12 @@ export class SharedLimiters {
     this.ogLimiter = new ConcurrencyLimiter(config.maxConcurrentOpenGraphFetches);
     this.imageLimiter = new ConcurrencyLimiter(config.maxConcurrentImageJobs);
     this.httpTimeoutMs = config.httpTimeoutMs;
+    this.feedFetchTimeoutMs = config.feedFetchTimeoutMs ?? 30_000;
+    if (!Number.isInteger(this.feedFetchTimeoutMs) || this.feedFetchTimeoutMs < 1) {
+      throw new Error(
+        `sharedLimiters.feedFetchTimeoutMs must be a positive integer, got ${JSON.stringify(config.feedFetchTimeoutMs)}`,
+      );
+    }
     this.maxImageDownloadBytes = config.maxImageDownloadBytes;
   }
 

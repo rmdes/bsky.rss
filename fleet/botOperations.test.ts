@@ -52,14 +52,17 @@ test('reports feed failure transitions and recovers after consecutive failures',
   assert.deepEqual(operations.recordFeedFailure('timeout'), {
     becameFailing: true,
     consecutiveFailures: 1,
+    remind: false,
   });
   assert.deepEqual(operations.recordFeedFailure('dns'), {
     becameFailing: false,
     consecutiveFailures: 2,
+    remind: false,
   });
   assert.deepEqual(operations.recordFeedFailure('parse'), {
     becameFailing: false,
     consecutiveFailures: 3,
+    remind: false,
   });
 
   assert.deepEqual(operations.recordFeedSuccess(), {recoveredFailures: 3});
@@ -189,4 +192,33 @@ test('records when config was loaded and the last config outcome', () => {
   assert.equal(snapshot.configLoadedAt, '2026-11-09T12:00:00.000Z');
   assert.equal(snapshot.lastConfigOutcome, 'reload-rejected');
   assert.equal(snapshot.lastConfigOutcomeAt, '2026-11-09T12:05:00.000Z');
+});
+
+test('a feed that keeps failing asks for one reminder per hour, and none after it recovers', () => {
+  let now = new Date('2026-12-29T10:00:00.000Z');
+  const operations = new BotOperations('bot-a', () => now);
+  const at = (minutes: number) => {
+    now = new Date(Date.parse('2026-12-29T10:00:00.000Z') + minutes * 60_000);
+  };
+
+  assert.deepEqual(operations.recordFeedFailure('timeout'), {
+    becameFailing: true,
+    consecutiveFailures: 1,
+    remind: false,
+  });
+  const reminders: number[] = [];
+  for (const minutes of [5, 30, 59, 60, 65, 119, 120, 121]) {
+    at(minutes);
+    if (operations.recordFeedFailure('timeout').remind) reminders.push(minutes);
+  }
+  assert.deepEqual(reminders, [60, 120]);
+
+  at(125);
+  operations.recordFeedSuccess();
+  at(126);
+  assert.equal(operations.recordFeedFailure('timeout').remind, false);
+  at(185);
+  assert.equal(operations.recordFeedFailure('timeout').remind, false);
+  at(186);
+  assert.equal(operations.recordFeedFailure('timeout').remind, true);
 });

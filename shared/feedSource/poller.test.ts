@@ -230,3 +230,29 @@ test('relative feed-provided image URLs resolve against the item link, else the 
     ],
   );
 });
+
+test('createFeedSource gives the feed fetch 30 s unless fetchTimeoutMs is set', async t => {
+  for (const [options, expected] of [
+    [{}, 30_000],
+    [{fetchTimeoutMs: 1234}, 1234],
+  ] as const) {
+    const timeouts: number[] = [];
+    const source = createFeedSource(
+      new URL('http://127.0.0.1:1/feed.xml'),
+      60,
+      {},
+      {
+        ...options,
+        fetchBody: async (_url, timeoutMs) => {
+          timeouts.push(timeoutMs);
+          return '<?xml version="1.0"?><rss version="2.0"><channel><title>T</title></channel></rss>';
+        },
+      },
+    );
+    t.after(() => source.stop());
+    await new Promise<void>(resolve =>
+      source.start({onItems: () => resolve(), onItem: async () => {}, onError: () => resolve()}),
+    );
+    assert.deepEqual(timeouts, [expected]);
+  }
+});

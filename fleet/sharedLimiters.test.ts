@@ -66,6 +66,34 @@ test('SharedLimiters exposes the configured timeout and image size cap', () => {
   assert.equal(limiters.maxImageDownloadBytes, 10_000_000);
 });
 
+test('SharedLimiters gives the feed fetch its own timeout, 30 s unless configured', () => {
+  const base = {
+    maxConcurrentOpenGraphFetches: 6,
+    maxConcurrentImageJobs: 2,
+    maxImageDownloadBytes: 10_000_000,
+    httpTimeoutMs: 10_000,
+  };
+  assert.equal(new SharedLimiters(base).feedFetchTimeoutMs, 30_000);
+  const configured = new SharedLimiters({...base, feedFetchTimeoutMs: 45_000});
+  assert.equal(configured.feedFetchTimeoutMs, 45_000);
+  assert.equal(configured.httpTimeoutMs, 10_000);
+});
+
+test('SharedLimiters rejects a feedFetchTimeoutMs that is not a positive integer', () => {
+  const base = {
+    maxConcurrentOpenGraphFetches: 6,
+    maxConcurrentImageJobs: 2,
+    maxImageDownloadBytes: 10_000_000,
+    httpTimeoutMs: 10_000,
+  };
+  for (const value of [0, -1, 1.5, Number.NaN, '30000' as unknown as number]) {
+    assert.throws(
+      () => new SharedLimiters({...base, feedFetchTimeoutMs: value}),
+      /feedFetchTimeoutMs must be a positive integer/,
+    );
+  }
+});
+
 test('SharedLimiters.withOgLimit enforces maxConcurrentOpenGraphFetches independently of withImageLimit', async () => {
   const limiters = new SharedLimiters({
     maxConcurrentOpenGraphFetches: 1,

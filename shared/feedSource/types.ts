@@ -43,6 +43,26 @@ export class FeedSourceError extends Error {
   }
 }
 
+// The template needs a value this item doesn't have: it can never be posted as-is, so callers
+// skip it for good instead of retrying it on every poll (unlike a network failure).
+export class MissingItemFieldError extends Error {
+  constructor(public readonly field: 'title' | 'link') {
+    super(`No ${field} provided from RSS reader.`);
+    this.name = 'MissingItemFieldError';
+  }
+}
+
+// An item link fit for summary logs: host and path only, since a query string can carry tokens.
+export function linkForLog(link: string | undefined): string {
+  if (!link) return '(no link)';
+  try {
+    const url = new URL(link);
+    return url.host + url.pathname;
+  } catch {
+    return '(invalid link)';
+  }
+}
+
 export interface FeedSourceCallbacks {
   /** Fired once per successful poll, after every item in the batch has finished
    * going through onItem (success or per-item failure) - not when the batch is

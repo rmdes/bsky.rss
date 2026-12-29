@@ -134,7 +134,7 @@ interface PollerOptions {
 
 HTTP request timeout in milliseconds.
 
-- **Default:** 10000 (10 seconds)
+- **Default:** 30000 (30 seconds)
 - **Must be positive**
 
 **Example:**

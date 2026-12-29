@@ -67,6 +67,8 @@ export class BotOperations {
   private lastFeedSuccessAt: string | null = null;
   private lastFeedFailureAt: string | null = null;
   private consecutiveFeedFailures = 0;
+  // When this failing streak was last announced (its start, then each hourly reminder).
+  private lastFailingNoticeAt = 0;
   private lastFeedFailureCategory: FeedFailureCategory | null = null;
   private lastPostSuccessAt: string | null = null;
   private readonly counters = emptyBotCounters();
@@ -88,17 +90,22 @@ export class BotOperations {
     return {recoveredFailures};
   }
 
+  // remind: the feed has kept failing for another hour since it was last announced.
   recordFeedFailure(category: FeedFailureCategory): {
     becameFailing: boolean;
     consecutiveFailures: number;
+    remind: boolean;
   } {
+    const now = this.now();
     const becameFailing = this.feedState !== 'failing';
+    const remind = !becameFailing && now.getTime() - this.lastFailingNoticeAt >= 3_600_000;
+    if (becameFailing || remind) this.lastFailingNoticeAt = now.getTime();
     this.counters.feedPollFailed++;
     this.feedState = 'failing';
-    this.lastFeedFailureAt = this.now().toISOString();
+    this.lastFeedFailureAt = now.toISOString();
     this.consecutiveFeedFailures++;
     this.lastFeedFailureCategory = category;
-    return {becameFailing, consecutiveFailures: this.consecutiveFeedFailures};
+    return {becameFailing, consecutiveFailures: this.consecutiveFeedFailures, remind};
   }
 
   recordOpenGraphSuccess(): void {

@@ -103,9 +103,10 @@ Fallback behavior:
   key. If the resolved value isn't a real `http(s)://` URL (an unrecognized/absent field, or a
   non-URL `mappedValues` value like `itunes:duration`), the bracket span still renders its display
   text, just as plain, non-clickable text - never an error.
-- `[$title]($link)` still throws the same "No title/link provided from RSS reader" error as bare
-  `$title`/`$link` do when the feed item is missing that field - this syntax doesn't change that
-  existing required-field behavior.
+- `[$title]($link)` treats a feed item missing that field exactly like bare `$title`/`$link` do -
+  this syntax doesn't change that existing required-field behavior: the item can't be posted, so
+  it is skipped (before any Open Graph fetch) with one `Skipping item without a title: <host and
+  path>` log line, not retried on every poll.
 - If the display text resolves to an empty string, the whole `[...](...)` span disappears from the
   post - no empty bracket clutter.
 - `@atproto/api`/Bluesky do not parse Markdown themselves - this is bsky.rss's own template syntax,

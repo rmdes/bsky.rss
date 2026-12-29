@@ -187,7 +187,7 @@ test('the 5-second, 60-second, and 5-minute timers perform only their own action
   timers.fire(300_000);
   assert.equal(
     records.find(record => record.scope === 'FLEET')?.message,
-    '5m: feeds 0/1 ok · OG n/a, 0 fallbacks · posts n/a, 1 deferred · 0 policy-skipped · queue 14 · 2 OG queued · 1 image queued · 1 feed failing · RSS 241.0MB',
+    '5m: feeds 0/1 ok · OG n/a, 0 fallbacks · posts n/a, 1 deferred · 0 policy-skipped · queue 14 · 2 OG queued · 1 image queued · 1 feed failing (bot-a) · RSS 241.0MB',
   );
 
   runtime.stop();

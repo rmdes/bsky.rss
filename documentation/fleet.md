@@ -32,8 +32,8 @@ Dockerfile and image - only the container's `command:` differs.
 - **`SharedLimiters`** (`fleet/sharedLimiters.ts`) is fleet-wide, not
   per-bot: a concurrency limiter for Open Graph scraping
   (`maxConcurrentOpenGraphFetches`) and image processing
-  (`maxConcurrentImageJobs`), plus a shared `httpTimeoutMs` and
-  `maxImageDownloadBytes`, all read from `<configRoot>/fleet.json`. This
+  (`maxConcurrentImageJobs`), plus a shared `httpTimeoutMs`,
+  `feedFetchTimeoutMs` and `maxImageDownloadBytes`, all read from `<configRoot>/fleet.json`. This
   keeps N bots polling concurrently from each spawning unbounded scraping/
   image work.
 
@@ -140,7 +140,12 @@ active simultaneously.
 - `maxConcurrentOpenGraphFetches`: Max concurrent Open Graph scrapes across all bots
 - `maxConcurrentImageJobs`: Max concurrent image download/processing jobs across all bots
 - `maxImageDownloadBytes`: Maximum size (in bytes) for image downloads (default: 10MB)
-- `httpTimeoutMs`: HTTP request timeout in milliseconds for feed fetches
+- `httpTimeoutMs`: HTTP request timeout in milliseconds for Open Graph, card service, YouTube
+  oEmbed and image fetches
+- `feedFetchTimeoutMs`: HTTP request timeout in milliseconds for the feed fetch itself (default:
+  `30000`). Kept apart from `httpTimeoutMs` because some feeds, such as FreshRSS user queries,
+  take more than 10 seconds to answer. Must be a positive integer; any other value stops the
+  fleet at startup with a config error. Changing it needs a fleet restart.
 
 ### `perBotQueueMaxLength`
 
@@ -181,7 +186,8 @@ would have been. Set `false` to turn it off fleet-wide (needs a fleet restart).
     "maxConcurrentOpenGraphFetches": 6,
     "maxConcurrentImageJobs": 2,
     "maxImageDownloadBytes": 10000000,
-    "httpTimeoutMs": 10000
+    "httpTimeoutMs": 10000,
+    "feedFetchTimeoutMs": 30000
   },
   "perBotQueueMaxLength": 500
 }
@@ -197,6 +203,18 @@ fleet-wide startup log level. It defaults to `summary`.
   uncertain-post, and unexpected posting events, plus one aggregate interval
   summary every five minutes. It omits per-item queue, post, duplicate, and
   Open Graph lines.
+  - The five-minute summary names the bots whose feed is failing, at most 10
+    then `+N more`: `· 2 feeds failing (bot-a, bot-b) ·`.
+  - A feed that stays down also logs `Feed still failing after <n> polls
+    (<category>)` once an hour, after its first `Feed unavailable (<category>)`
+    line, until it recovers. Neither line includes the feed URL.
+  - An item the bot's template can't be built from (it uses `$title` or
+    `$link` and the item has none) is skipped before any Open Graph fetch and
+    logged once: `Skipping item without a title: <host and path of the item
+    link>` (never the query string). The bot then skips that item silently on
+    later polls, for as long as its seen records are kept (96 hours). Another
+    bot sharing the account can still post it, if its own template doesn't
+    need that field.
 - `verbose` includes `summary` and adds queued, duplicate, policy-skipped,
   successful-post, Open Graph fallback, and pushed-notification events.
 - `debug` includes `verbose` and adds sanitized external error detail and stack

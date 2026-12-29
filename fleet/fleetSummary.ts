@@ -23,7 +23,7 @@ export function subtractBotCounters(current: BotCounters, previous: BotCounters)
 export function formatFleetIntervalSummary(input: {
   delta: BotCounters;
   queueDepth: number;
-  feedsFailing: number;
+  failingBotIds: readonly string[];
   rssBytes: number;
   ogQueueDepth: number;
   imageQueueDepth: number;
@@ -50,9 +50,18 @@ export function formatFleetIntervalSummary(input: {
     ...(input.imageQueueDepth === 0
       ? []
       : [count(input.imageQueueDepth, 'image queued', 'image queued')]),
-    count(input.feedsFailing, 'feed failing', 'feeds failing'),
+    count(input.failingBotIds.length, 'feed failing', 'feeds failing') +
+      failingBotList(input.failingBotIds),
     `RSS ${formatBytesAsMegabytes(input.rssBytes)}`,
   ].join(' · ');
+}
+
+// Names the failing bots, so a feed that stays down is never just an anonymous count.
+function failingBotList(botIds: readonly string[]): string {
+  if (botIds.length === 0) return '';
+  const shown = botIds.slice(0, 10);
+  const more = botIds.length > shown.length ? [`+${botIds.length - shown.length} more`] : [];
+  return ` (${[...shown, ...more].join(', ')})`;
 }
 
 function ratio(successful: number, attempted: number): string {
