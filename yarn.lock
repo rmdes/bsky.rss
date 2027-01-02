@@ -917,12 +917,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@jsquash/webp@npm:1.6.0":
-  version: 1.6.0
-  resolution: "@jsquash/webp@npm:1.6.0"
-  dependencies:
-    wasm-feature-detect: "npm:^1.2.11"
-  checksum: 10c0/253cf1da36ddc6e0ebb8ee9b51f0c90ba0cbd364f97b24420814967bb2ecbecc46927351da0cf491d0d01052a9d23b6a62df0ffc53ceef5c67012175cc4858b3
+"@jsquash/webp@npm:2.1.0":
+  version: 2.1.0
+  resolution: "@jsquash/webp@npm:2.1.0"
+  checksum: 10c0/da07c9a806ef606008d0a446c37947838de290c8d5dacc4b8cd511357f99275ee16317161fa333fe98cc73155cd5f6e34fe469fc854b729f97183c3018233df5
   languageName: node
   linkType: hard
 
@@ -1347,7 +1345,7 @@ __metadata:
     "@atproto/api": "npm:0.35.1"
     "@atproto/xrpc": "npm:0.9.1"
     "@jimp/core": "npm:2.4.0"
-    "@jsquash/webp": "npm:1.6.0"
+    "@jsquash/webp": "npm:2.1.0"
     "@types/node": "npm:26.6.12"
     axios: "npm:1.23.0"
     dotenv: "npm:^18.0.0"
@@ -4014,13 +4012,6 @@ __metadata:
     spdx-correct: "npm:^3.0.0"
     spdx-expression-parse: "npm:^3.0.0"
   checksum: 10c0/7b91e455a8de9a0beaa9fe961e536b677da7f48c9a493edf4d4d4a87fd80a7a10267d438723364e432c2fcd00b5650b5378275cded362383ef570276e6312f4f
-  languageName: node
-  linkType: hard
-
-"wasm-feature-detect@npm:^1.2.11":
-  version: 1.9.0
-  resolution: "wasm-feature-detect@npm:1.9.0"
-  checksum: 10c0/d902be44b57fa963d8ff284cb86332f38c3c9b4af04e6c057b09904cf091a8da1c81ec9da7cd57cdf75afe45eeec449f11344fc66b62ea55314837041550f08f
   languageName: node
   linkType: hard
 
