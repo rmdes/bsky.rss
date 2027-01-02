@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.19.5] - 2027-01-02
+
+### Security
+- tar 8.2.1 and js-yaml 4.3.3: clears the open tar and js-yaml alerts. Neither is in the
+  production image: tar only comes via fsevents → node-gyp, js-yaml only via ESLint.
+
+### Changed
+- **@jsquash/webp 2.1.0** for WebP card images. v2 changed `init(module)` to `init({module})`, which
+  is not a type error, so the call in `shared/feedSource/jimp.ts` was updated by hand. Decoding, the
+  cached compiled decoder and the memory reset after large images work as before.
+- Dependency updates since 2.19.4: @atproto/api 0.35.1, open-graph-scraper 6.15.0, tsx 4.23.18.
+
+---
+
 ## [2.19.4] - 2026-12-29
 
 ### Fixed
