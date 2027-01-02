@@ -1356,7 +1356,7 @@ __metadata:
     gts: "npm:7.0.0"
     html-entities: "npm:2.6.3"
     jimp: "npm:2.4.0"
-    open-graph-scraper: "npm:6.14.2"
+    open-graph-scraper: "npm:6.15.0"
     tsx: "npm:4.23.18"
     typescript: "npm:6.0.3"
   languageName: unknown
@@ -1435,10 +1435,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"chardet@npm:^2.2.1":
-  version: 2.2.1
-  resolution: "chardet@npm:2.2.1"
-  checksum: 10c0/a359abc7289dc21b9a22746da976ce571046f619c75afcefdff5f70511d9febb26dea02d6787f59232333300ff431da58e3be5dd4154d197aa022628d55a8cfb
+"chardet@npm:^2.2.3":
+  version: 2.2.3
+  resolution: "chardet@npm:2.2.3"
+  checksum: 10c0/e891b26574823db2b009cf288ee343b75853ad26826cfa4ee6736a9ac71318f7c0dcbab7d00bf6e77e3e70f0b71b57eff6db6515510c7aeeaed243db41dff79a
   languageName: node
   linkType: hard
 
@@ -2651,12 +2651,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"iconv-lite@npm:^0.7.3":
-  version: 0.7.3
-  resolution: "iconv-lite@npm:0.7.3"
-  dependencies:
-    safer-buffer: "npm:>= 2.1.2 < 3.0.0"
-  checksum: 10c0/be2fd2414f7e94be3a63063fa0ad5919c16bc7b6e00c77eea0765ced6db405739f38dd51016583058fba25cc1d0106ba30b83fbb7a7e32f824d4db76f23d8d33
+"iconv-lite@npm:^1.1.0":
+  version: 1.1.0
+  resolution: "iconv-lite@npm:1.1.0"
+  checksum: 10c0/7b04af68f0d7c9def5a48ec480746f229eeb330bc564f6f8a6fdfaa048f9000aa6d3f8c4fbd75870a4c15ea2af78e385f10d3f3c6f3acbcf8e7a2420d630dc6b
   languageName: node
   linkType: hard
 
@@ -3218,15 +3216,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"open-graph-scraper@npm:6.14.2":
-  version: 6.14.2
-  resolution: "open-graph-scraper@npm:6.14.2"
+"open-graph-scraper@npm:6.15.0":
+  version: 6.15.0
+  resolution: "open-graph-scraper@npm:6.15.0"
   dependencies:
-    chardet: "npm:^2.2.1"
+    chardet: "npm:^2.2.3"
     cheerio: "npm:^1.2.0"
-    iconv-lite: "npm:^0.7.3"
+    iconv-lite: "npm:^1.1.0"
     undici: "npm:^8.14.1"
-  checksum: 10c0/044e694de282697d327b8fa59b3224bd747ee443db81f22ba7d99556c94171064c2070a837280426a8438daed5a915ebced4a79d74b2d3f4276a64a2a787e71a
+  checksum: 10c0/13c8bba045f6b82919fcb66ab89354e0cd3c750a416abc76da1489dd39914a39c6626a6fedaa11dc7ae9dbc5deaa8d3eafc34acc209e72c6d2dd966442282726
   languageName: node
   linkType: hard
 
