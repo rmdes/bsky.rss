@@ -27,10 +27,10 @@ function compileWebpDecoder(): Promise<WebAssembly.Module> {
 
 function loadWebpDecoder(): Promise<void> {
   decoderReady ??= compileWebpDecoder()
-    .then(module => initWebpDecoder(module))
+    .then(module => initWebpDecoder({module}))
     .catch(error => {
-      // Retries read/resolve/compile failures only: jsquash init() stores its emscripten promise
-      // without awaiting it, so an instantiation failure stays cached inside jsquash.
+      // Forget our own promise so the next decode retries a read/resolve/compile failure
+      // (jsquash v2's init() forgets its own failed instantiation the same way).
       decoderReady = undefined;
       throw error;
     });
